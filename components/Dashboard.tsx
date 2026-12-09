@@ -104,8 +104,8 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
    {Metric:"Calls this week",Value:calls.filter(row=>new Date(row.created_at)>=week).length},
    {Metric:"Calls this month",Value:calls.filter(row=>new Date(row.created_at)>=month).length},
    ...reportStatusKeys.map(key=>({Metric:"Calls · "+key.toUpperCase(),Value:statuses[key]})),
-   ...Object.entries(levels).map(([key,value])=>({Metric:"Calls · Grade "+key,Value})),
-   ...Object.entries(courses).map(([key,value])=>({Metric:"Calls · Course "+key,Value})),
+   ...Object.entries(levels).map(([key,value])=>({Metric:"Calls · Grade "+key,Value:value})),
+   ...Object.entries(courses).map(([key,value])=>({Metric:"Calls · Course "+key,Value:value})),
    ...reportStatusKeys.map(key=>({Metric:"Currently assigned · "+key.toUpperCase(),Value:assigned.filter(row=>String(row.status||"").toLowerCase()===key).length})),
    ...["11","12","droppers","others"].map(key=>({Metric:"Currently assigned · Grade "+key,Value:assigned.filter(row=>reportLevel(row)===key).length})),
    ...["medical","engineering","csit","others"].map(key=>({Metric:"Currently assigned · Course "+key,Value:assigned.filter(row=>reportCourse(row)===key).length}))
