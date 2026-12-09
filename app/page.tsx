@@ -143,7 +143,14 @@ export default async function Home() {
     });
   }
 
-  const { data: staffProfiles, error: staffProfilesError } = await supabase\n    .from("profiles")\n    .select("id,username,full_name")\n    .eq("role", "staff")\n    .eq("active", true)\n    .order("username");\n\n  const { data: datasetRecords, error: datasetRecordsError } = await supabase
+  const { data: staffProfiles, error: staffProfilesError } = await supabase
+    .from("profiles")
+    .select("id,username,full_name")
+    .eq("role", "staff")
+    .eq("active", true)
+    .order("username");
+
+  const { data: datasetRecords, error: datasetRecordsError } = await supabase
     .from("dataset_records")
     .select("id,dataset_id,row_data,assigned_to,updated_at")
     .order("updated_at", { ascending: false })
@@ -191,6 +198,7 @@ export default async function Home() {
       students={students || []}
       recentLogs={logs || []}
       datasets={datasetViews}
+      staff={staffProfiles || []}
       datasetSetupError={datasetSetupError}
     />
   );
