@@ -274,6 +274,21 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   }
   setMsg(field==="status"&&!isAdmin?"Record updated and call logged.":"Record updated.");
  }
+ async function logAnotherDatasetCall(recordId:string){
+  if(isAdmin)return;
+  const dataset=liveDatasets.find((ds:any)=>(ds.records||[]).some((r:any)=>r.id===recordId));
+  const current=dataset?.records?.find((r:any)=>r.id===recordId);
+  if(!current)return;
+  const status=String(current.status||"").toLowerCase();
+  if(!status){setMsg("Select a call status before logging this call.");return;}
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user){setMsg("Your session expired. Sign in again.");return;}
+  const columns=(dataset?.columns||[]) as string[];
+  const gradeCol=columns.find((name:string)=>/^(grade|class|student level)$/i.test(name.trim()));
+  const courseCol=columns.find((name:string)=>/^(course|intended course)$/i.test(name.trim()));
+  const {error}=await supabase.from("dataset_call_logs").insert({record_id:recordId,staff_id:user.id,status,remarks:current.remarks||"",student_level:current.student_level||current.row_data?.[gradeCol||""]||null,intended_course:current.intended_course||current.row_data?.[courseCol||""]||null});
+  setMsg(error?"Could not log call: "+error.message:"Call logged successfully.");
+ }
  async function assignDatasetRecord(recordId:string,staffId:string){
   if(assigningRecords.includes(recordId))return;
   setAssigningRecords(prev=>[...prev,recordId]);
@@ -387,13 +402,13 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
             const normalized=col.trim().toLowerCase();
             if(gradeCol===col)return <td key={col}><select className="field" aria-label="Grade" value={String(record.row_data?.[col]||record.student_level||"").toLowerCase().replace(/^class\s+/,"")} onChange={e=>void updateDatasetRecord(record.id,"student_level",e.target.value,col)}><option value="">Select grade</option>{["11","12","dropper"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>;
             if(courseCol===col)return <td key={col}><select className="field" aria-label="Course" value={String(record.row_data?.[col]||record.intended_course||"").toLowerCase().replace(/^other$/,"others")} onChange={e=>void updateDatasetRecord(record.id,"intended_course",e.target.value,col)}><option value="">Select course</option>{["engineering","medical","csit","others"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>;
-            if(zoneCol===col)return <td key={col}><select className="field" aria-label="Zone" value={zone} onChange={e=>void updateDatasetRecord(record.id,"status",e.target.value,col)}><option value="">Select zone</option>{["black","red","yellow","green","cnr"].map(x=><option key={x} value={x}>{x.toUpperCase()}</option>)}</select></td>;
+            if(zoneCol===col)return <td key={col}><div className="dataset-zone-control"><select className="field" aria-label="Zone" value={zone} onChange={e=>void updateDatasetRecord(record.id,"status",e.target.value,col)}><option value="">Select zone</option>{["black","red","yellow","green","cnr"].map(x=><option key={x} value={x}>{x.toUpperCase()}</option>)}</select>{!isAdmin&&<button type="button" className="btn secondary" onClick={()=>void logAnotherDatasetCall(record.id)}>Log call</button>}</div></td>;
             if(remarksCol===col)return <td key={col}><input className="field" aria-label="Remarks" defaultValue={String(record.row_data?.[col]??record.remarks??"")} key={record.id+":"+String(record.row_data?.[col]??record.remarks??"")} placeholder="Add remarks" onBlur={e=>{if(e.target.value!==String(record.row_data?.[col]??record.remarks??""))void updateDatasetRecord(record.id,"remarks",e.target.value,col);}}/></td>;
             return <td key={col} title={String(record.row_data?.[col]??"")}>{String(record.row_data?.[col]??"—")}</td>;
            })}
            {!gradeCol&&<td><select className="field" aria-label="Grade" value={record.student_level||""} onChange={e=>void updateDatasetRecord(record.id,"student_level",e.target.value)}><option value="">Select grade</option>{["11","12","dropper"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>}
            {!courseCol&&<td><select className="field" aria-label="Course" value={record.intended_course||""} onChange={e=>void updateDatasetRecord(record.id,"intended_course",e.target.value)}><option value="">Select course</option>{["engineering","medical","csit","others"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>}
-           {!zoneCol&&<td><select className="field" aria-label="Zone" value={zone} onChange={e=>void updateDatasetRecord(record.id,"status",e.target.value)}><option value="">Select zone</option>{["black","red","yellow","green","cnr"].map(x=><option key={x} value={x}>{x.toUpperCase()}</option>)}</select></td>}
+           {!zoneCol&&<td><div className="dataset-zone-control"><select className="field" aria-label="Zone" value={zone} onChange={e=>void updateDatasetRecord(record.id,"status",e.target.value)}><option value="">Select zone</option>{["black","red","yellow","green","cnr"].map(x=><option key={x} value={x}>{x.toUpperCase()}</option>)}</select>{!isAdmin&&<button type="button" className="btn secondary" onClick={()=>void logAnotherDatasetCall(record.id)}>Log call</button>}</div></td>}
            {!remarksCol&&<td><input className="field" aria-label="Remarks" defaultValue={record.remarks||""} key={record.id+":"+(record.remarks||"")} placeholder="Add remarks" onBlur={e=>{if(e.target.value!==(record.remarks||""))void updateDatasetRecord(record.id,"remarks",e.target.value);}}/></td>}
            {isAdmin&&<td><div className="dataset-assignment"><select className="field" aria-label="Assign record to staff" value={record.assigned_to||""} disabled={assigningRecords.includes(record.id)} onChange={e=>void assignDatasetRecord(record.id,e.target.value)}><option value="">Unassigned</option>{staffMembers.map(member=><option key={member.id} value={member.id}>{member.username}{member.full_name?" — "+member.full_name:""}</option>)}</select></div></td>}
            {isAdmin&&<td><button className="btn danger" onClick={()=>void removeDatasetRow(dataset.id,record.id)}>Remove</button></td>}
