@@ -143,7 +143,7 @@ export default async function Home() {
     });
   }
 
-  const { data: datasetRecords, error: datasetRecordsError } = await supabase
+  const { data: staffProfiles, error: staffProfilesError } = await supabase\n    .from("profiles")\n    .select("id,username,full_name")\n    .eq("role", "staff")\n    .eq("active", true)\n    .order("username");\n\n  const { data: datasetRecords, error: datasetRecordsError } = await supabase
     .from("dataset_records")
     .select("id,dataset_id,row_data,assigned_to,updated_at")
     .order("updated_at", { ascending: false })
