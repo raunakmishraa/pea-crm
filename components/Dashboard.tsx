@@ -74,7 +74,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const statusCounts=Object.fromEntries(reportStatusKeys.map(key=>[key,calls.filter(row=>String(row.status||"").toLowerCase()===key).length]));
   const levelCalls={ "11":0,"12":0,droppers:0,others:0 };const courseCalls={medical:0,engineering:0,csit:0,others:0};
   calls.forEach(row=>{levelCalls[reportLevel(row.student_level)]++;courseCalls[reportCourse(row.intended_course)]++;});
-  const assignedLevels={ "11":0,"12":0,droppers:0,others:0 };const assignedCourses={medical:0,engineering:0,csit:0,others:0};
+  const assignedLevels:Record<string,number>={ "11":0,"12":0,droppers:0,others:0 };const assignedCourses:Record<string,number>={medical:0,engineering:0,csit:0,others:0};
   assigned.forEach(row=>{assignedLevels[reportLevel(row.student_level)]++;assignedCourses[reportCourse(row.intended_course)]++;});
   return {...member,calls,assignedRows:assigned,totalAssigned:assigned.length,totalCalls:calls.length,todayCalls:calls.filter(row=>dateKey(new Date(row.created_at))===today).length,weekCalls:calls.filter(row=>inRange(row,weekStart)).length,monthCalls:calls.filter(row=>inRange(row,monthStart)).length,statusCounts,levelCalls,courseCalls,assignedLevels,assignedCourses};
  }),[staffMembers,reportCalls,reportAssignments]);
@@ -91,7 +91,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const assigned=reportAssignments.filter(row=>row.assigned_to===member.id);
   const today=dateKey(new Date());const week=mondayStart(new Date());const month=new Date(new Date().getFullYear(),new Date().getMonth(),1);
   const statuses=Object.fromEntries(reportStatusKeys.map(key=>[key,calls.filter(row=>String(row.status||"").toLowerCase()===key).length]));
-  const levels={ "11":0,"12":0,droppers:0,others:0 };const courses={medical:0,engineering:0,csit:0,others:0};
+  const levels:Record<string,number>={ "11":0,"12":0,droppers:0,others:0 };const courses:Record<string,number>={medical:0,engineering:0,csit:0,others:0};
   calls.forEach(row=>{levels[reportLevel(row.student_level)]++;courses[reportCourse(row.intended_course)]++;});
   const summary=[
    {Metric:"Staff",Value:member.username},{Metric:"Assigned records (current)",Value:assigned.length},{Metric:"Total calls",Value:calls.length},
@@ -265,7 +265,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((r:any)=>r.id===recordId?{...r,...patch}:r)})));
   if(field==="status"&&value&&String(current.status||"").toLowerCase()!==String(value).toLowerCase()){
    const {data:{user}}=await supabase.auth.getUser();
-   if(user){const {error:logError}=await supabase.from("dataset_call_logs").insert({record_id:recordId,staff_id:user.id,status:value,remarks:current.remarks||"",student_level:current.student_level||null,intended_course:current.intended_course||null});if(logError){setMsg("Record updated, but call history could not be saved: "+logError.message);return;}}
+   if(user){const columns=(dataset?.columns||[]) as string[];const gradeCol=columns.find((name:string)=>/^(grade|class|student level)$/i.test(name.trim()));const courseCol=columns.find((name:string)=>/^(course|intended course)$/i.test(name.trim()));const {error:logError}=await supabase.from("dataset_call_logs").insert({record_id:recordId,staff_id:user.id,status:value,remarks:current.remarks||"",student_level:current.student_level||current.row_data?.[gradeCol||""]||null,intended_course:current.intended_course||current.row_data?.[courseCol||""]||null});if(logError){setMsg("Record updated, but call history could not be saved: "+logError.message);return;}}
   }
   setMsg("Record updated and call logged.");
  }
