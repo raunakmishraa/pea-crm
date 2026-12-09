@@ -197,10 +197,62 @@ export default async function Home() {
     ),
   }));
 
+  // Load complete call history in pages. RLS scopes staff to their own logs and
+  // allows admins to see all staff activity.
+  const reportCalls: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data: pageRows, error } = await supabase
+      .from("call_logs")
+      .select("id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at")
+      .order("created_at", { ascending: false })
+      .range(offset, offset + 999);
+    if (error) {
+      console.warn("CRM call report query failed:", error.message);
+      break;
+    }
+    reportCalls.push(...(pageRows || []).map((row: any) => ({ ...row, source: "student" })));
+    if (!pageRows || pageRows.length < 1000) break;
+  }
+
+  for (let offset = 0; ; offset += 1000) {
+    const { data: pageRows, error } = await supabase
+      .from("dataset_call_logs")
+      .select("id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at")
+      .order("created_at", { ascending: false })
+      .range(offset, offset + 999);
+    if (error) {
+      console.warn("CRM workbook call report query failed:", error.message);
+      break;
+    }
+    reportCalls.push(...(pageRows || []).map((row: any) => ({ ...row, source: "workbook" })));
+    if (!pageRows || pageRows.length < 1000) break;
+  }
+  reportCalls.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+  // These rows are used for current assigned-work totals; record values are never
+  // inferred from call-log counts.
+  const reportAssignments: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data: pageRows, error } = await supabase
+      .from("students")
+      .select("id,assigned_to,status,student_level,intended_course")
+      .order("created_at", { ascending: false })
+      .range(offset, offset + 999);
+    if (error) {
+      console.warn("CRM student assignment report query failed:", error.message);
+      break;
+    }
+    reportAssignments.push(...(pageRows || []).map((row: any) => ({ ...row, source: "student" })));
+    if (!pageRows || pageRows.length < 1000) break;
+  }
+  reportAssignments.push(...(datasetRecords || []).map((row: any) => ({ ...row, source: "workbook" })));
+
   return (
     <Dashboard
       profile={profile}
+      userId={user.id}
       isAdmin={profile.role === "admin"}
+      reportData={{ calls: reportCalls, assignments: reportAssignments }}
       stats={{
         assigned: assigned || 0,
         totalCalls: totalCalls || 0,
