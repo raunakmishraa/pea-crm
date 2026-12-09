@@ -114,8 +114,8 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const daily=groupCallsBy(calls,dateKey);
   const weekly=groupCallsBy(calls,d=>dateKey(mondayStart(d)));
   const monthly=groupCallsBy(calls,d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"));
-  const details=calls.map(row=>({Date:new Date(row.created_at).toLocaleString(),Status:row.status||"",Grade:reportLevel(row),Course:reportCourse(row),Source:row.source||"",Remarks:row.remarks||""}));
-  const assignmentDetails=assigned.map(row=>({Record_ID:row.id,Source:row.source||"",Status:reportZone(row),Grade:reportLevel(row),Course:reportCourse(row)}));
+  const details=calls.map(row=>({Date:new Date(row.created_at).toLocaleString(),Record_ID:row.student_id||row.record_id||"",Student:row.student?.full_name||row.record?.row_data?.["Student Name"]||row.record?.row_data?.["Name"]||"",Phone:row.student?.phone||row.record?.row_data?.["Phone"]||row.record?.row_data?.["Phone Number"]||"",Status:row.status||"",Grade:reportLevel(row),Course:reportCourse(row),Source:row.source||"",Remarks:row.remarks||""}));
+  const assignmentDetails=assigned.map(row=>({Record_ID:row.id,Student:row.full_name||row.row_data?.["Student Name"]||row.row_data?.["Name"]||"",Phone:row.phone||row.row_data?.["Phone"]||row.row_data?.["Phone Number"]||"",Source:row.source||"",Status:reportZone(row),Grade:reportLevel(row),Course:reportCourse(row)}));
   const book=XLSX.utils.book_new();
   for(const [name,rows] of [["Summary",summary],["Daily",daily],["Weekly",weekly],["Monthly",monthly],["Call Details",details],["Assigned Records",assignmentDetails]] as [string,any[]][])XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(rows),name);
   XLSX.writeFile(book,"call-report-"+String(member.username||"staff").replace(/[^a-z0-9_-]/gi,"_")+".xlsx");
