@@ -77,7 +77,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const now=new Date();const today=dateKey(now);const weekStart=mondayStart(now);const monthStart=new Date(now.getFullYear(),now.getMonth(),1);
   const inRange=(row:any,start:Date)=>new Date(row.created_at)>=start;
   const statusCounts=Object.fromEntries(reportStatusKeys.map(key=>[key,calls.filter(row=>String(row.status||"").toLowerCase()===key).length]));
-  const levelCalls={ "11":0,"12":0,droppers:0,others:0 };const courseCalls={medical:0,engineering:0,csit:0,others:0};
+  const levelCalls:Record<string,number>={ "11":0,"12":0,droppers:0,others:0 };const courseCalls:Record<string,number>={medical:0,engineering:0,csit:0,others:0};
   calls.forEach(row=>{levelCalls[reportLevel(row)]++;courseCalls[reportCourse(row)]++;});
   const assignedLevels:Record<string,number>={ "11":0,"12":0,droppers:0,others:0 };const assignedCourses:Record<string,number>={medical:0,engineering:0,csit:0,others:0};
   assigned.forEach(row=>{assignedLevels[reportLevel(row)]++;assignedCourses[reportCourse(row)]++;});
