@@ -101,7 +101,7 @@ revoke all on function public.delete_staff_user(uuid) from public, anon, authent
 grant execute on function public.delete_staff_user(uuid) to service_role;
 
 -- Ensure all report, assignment and profile changes reach open dashboards.
-do $
+do $$
 declare t text;
 begin
   if exists(select 1 from pg_publication where pubname='supabase_realtime') then
@@ -112,7 +112,7 @@ begin
       end if;
     end loop;
   end if;
-end $;
+end $$;
 
 notify pgrst, 'reload schema';
 commit;
