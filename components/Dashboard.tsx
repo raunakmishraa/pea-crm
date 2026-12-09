@@ -86,7 +86,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
  }),[staffMembers,reportCalls,reportAssignments]);
  const personalCalls=reportCalls.filter(row=>row.staff_id===userId);
  const personalAssigned=reportAssignments.filter(row=>row.assigned_to===userId);
- const dailyLabels=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));return d;});
+ const dailyLabels=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(6-i));return d;});
  const weeklyLabels=Array.from({length:4},(_,i)=>{const d=mondayStart(new Date());d.setDate(d.getDate()-(3-i)*7);return d;});
  const barsFor=(rows:any[],dates:Date[],kind:"day"|"week")=>dates.map(d=>{const end=new Date(d);if(kind==="day")end.setDate(end.getDate()+1);else end.setDate(end.getDate()+7);return {label:kind==="day"?d.toLocaleDateString(undefined,{weekday:"short"}):d.toLocaleDateString(undefined,{month:"short",day:"numeric"}),calls:rows.filter(row=>{const t=new Date(row.created_at);return t>=d&&t<end;}).length};});
  const maxBar=(bars:any[])=>Math.max(1,...bars.map(x=>x.calls));
