@@ -150,11 +150,23 @@ export default async function Home() {
     .eq("active", true)
     .order("username");
 
-  const { data: datasetRecords, error: datasetRecordsError } = await supabase
-    .from("dataset_records")
-    .select("id,dataset_id,row_data,assigned_to,updated_at")
-    .order("updated_at", { ascending: false })
-    .limit(1000);
+  // Read every visible dataset row in pages; do not silently truncate large workbooks.
+  const datasetRecords: any[] = [];
+  let datasetRecordsError: any = null;
+  const datasetPageSize = 1000;
+  for (let offset = 0; ; offset += datasetPageSize) {
+    const { data: pageRows, error } = await supabase
+      .from("dataset_records")
+      .select("id,dataset_id,row_data,assigned_to,updated_at")
+      .order("updated_at", { ascending: false })
+      .range(offset, offset + datasetPageSize - 1);
+    if (error) {
+      datasetRecordsError = error;
+      break;
+    }
+    datasetRecords.push(...(pageRows || []));
+    if (!pageRows || pageRows.length < datasetPageSize) break;
+  }
 
   const { data: datasets, error: datasetsError } = await supabase
     .from("datasets")
