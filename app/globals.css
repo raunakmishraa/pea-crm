@@ -32,4 +32,15 @@ html,body{max-width:100%;overflow-x:hidden}.shell{width:100%;min-width:0}.layout
 
 .dataset-zone-control{display:flex;align-items:center;gap:6px;min-width:180px}.dataset-zone-control .field{min-width:105px}.dataset-zone-control .btn{white-space:nowrap;padding:7px 9px;font-size:11px}
 
-.phone-link{display:inline-flex;align-items:center;gap:5px;color:#175cd3;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;font-weight:650;white-space:nowrap;cursor:pointer}.phone-link:hover{color:#1849a9}.phone-link:focus-visible{outline:2px solid #84adff;outline-offset:3px;border-radius:3px}
+.phone-link{display:inline;color:inherit;text-decoration:none;font:inherit;font-weight:inherit;white-space:nowrap;cursor:pointer}.phone-link:hover{text-decoration:underline;text-underline-offset:2px}.phone-link:focus-visible{outline:2px solid #84adff;outline-offset:3px;border-radius:3px}
+
+
+/* Minimal page navigation and restrained workbook sidebar controls */
+.workbook-nav-toggle{display:flex!important;justify-content:space-between;align-items:center;color:#667085;font-weight:700;font-size:11px!important;text-transform:uppercase;letter-spacing:.06em}
+.side-workbooks{margin-top:10px;padding-top:8px}
+.side-workbooks .workbook-link{font-size:12px;padding:8px 11px;margin:1px 0}
+.layout{grid-template-columns:205px minmax(0,1fr);gap:18px}
+.side{position:sticky;top:18px}
+.top{margin-bottom:18px}
+.call-report-panel{box-shadow:none}
+@media(max-width:850px){.side{position:relative;top:auto}}
