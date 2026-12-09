@@ -38,7 +38,9 @@ begin
   end loop;
 end $$;
 
-create or replace function public.delete_staff_user(p_user_id uuid)
+drop function if exists public.delete_staff_user(uuid);
+
+create function public.delete_staff_user(p_user_id uuid)
 returns jsonb
 language plpgsql
 security definer
