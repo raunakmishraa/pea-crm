@@ -81,6 +81,13 @@ begin
         staff_name=coalesce(staff_name,v_full_name)
     where staff_id=p_user_id;
 
+  -- Unassign records, never delete or reset their call/status/remark data.
+  update public.students set assigned_to=null where assigned_to=p_user_id;
+  get diagnostics v_students = row_count;
+
+  update public.dataset_records set assigned_to=null where assigned_to=p_user_id;
+  get diagnostics v_workbook_records = row_count;
+
   -- Keep human-readable audit attribution after profile foreign keys are nulled.
   update public.assignment_history
     set old_assignee_username=case when old_assignee=p_user_id then coalesce(old_assignee_username,v_username) else old_assignee_username end,
@@ -92,13 +99,6 @@ begin
         new_assignee_username=case when new_assignee=p_user_id then coalesce(new_assignee_username,v_username) else new_assignee_username end,
         changed_by_username=case when changed_by=p_user_id then coalesce(changed_by_username,v_username) else changed_by_username end
     where old_assignee=p_user_id or new_assignee=p_user_id or changed_by=p_user_id;
-
-  -- Unassign records, never delete or reset their call/status/remark data.
-  update public.students set assigned_to=null where assigned_to=p_user_id;
-  get diagnostics v_students = row_count;
-
-  update public.dataset_records set assigned_to=null where assigned_to=p_user_id;
-  get diagnostics v_workbook_records = row_count;
 
   -- The SET NULL FKs retain logs, assignment history, datasets and all record data.
   delete from auth.users where id=p_user_id;
