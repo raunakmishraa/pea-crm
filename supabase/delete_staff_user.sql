@@ -8,6 +8,12 @@ alter table public.call_logs add column if not exists staff_username text;
 alter table public.call_logs add column if not exists staff_name text;
 alter table public.dataset_call_logs add column if not exists staff_username text;
 alter table public.dataset_call_logs add column if not exists staff_name text;
+alter table public.assignment_history add column if not exists old_assignee_username text;
+alter table public.assignment_history add column if not exists new_assignee_username text;
+alter table public.assignment_history add column if not exists changed_by_username text;
+alter table public.dataset_assignment_history add column if not exists old_assignee_username text;
+alter table public.dataset_assignment_history add column if not exists new_assignee_username text;
+alter table public.dataset_assignment_history add column if not exists changed_by_username text;
 
 -- Staff references must be nullable so audit/call history survives account removal.
 alter table public.call_logs alter column staff_id drop not null;
@@ -74,6 +80,18 @@ begin
     set staff_username=coalesce(staff_username,v_username),
         staff_name=coalesce(staff_name,v_full_name)
     where staff_id=p_user_id;
+
+  -- Keep human-readable audit attribution after profile foreign keys are nulled.
+  update public.assignment_history
+    set old_assignee_username=case when old_assignee=p_user_id then coalesce(old_assignee_username,v_username) else old_assignee_username end,
+        new_assignee_username=case when new_assignee=p_user_id then coalesce(new_assignee_username,v_username) else new_assignee_username end,
+        changed_by_username=case when changed_by=p_user_id then coalesce(changed_by_username,v_username) else changed_by_username end
+    where old_assignee=p_user_id or new_assignee=p_user_id or changed_by=p_user_id;
+  update public.dataset_assignment_history
+    set old_assignee_username=case when old_assignee=p_user_id then coalesce(old_assignee_username,v_username) else old_assignee_username end,
+        new_assignee_username=case when new_assignee=p_user_id then coalesce(new_assignee_username,v_username) else new_assignee_username end,
+        changed_by_username=case when changed_by=p_user_id then coalesce(changed_by_username,v_username) else changed_by_username end
+    where old_assignee=p_user_id or new_assignee=p_user_id or changed_by=p_user_id;
 
   -- Unassign records, never delete or reset their call/status/remark data.
   update public.students set assigned_to=null where assigned_to=p_user_id;
