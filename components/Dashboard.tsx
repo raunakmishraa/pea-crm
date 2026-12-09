@@ -162,13 +162,14 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
   }
   setMsg("Column removed.");
  }
- async function updateDatasetRecord(recordId:string,field:"status"|"student_level"|"intended_course"|"remarks",value:string){
+ async function updateDatasetRecord(recordId:string,field:"status"|"student_level"|"intended_course"|"remarks",value:string,columnKey?:string){
   const dataset=liveDatasets.find((ds:any)=>(ds.records||[]).some((r:any)=>r.id===recordId));
   const current=dataset?.records?.find((r:any)=>r.id===recordId);
   if(!current)return;
-  const dbField=field;
   const nextValue=value||null;
-  const patch:any={[dbField]:nextValue,updated_at:new Date().toISOString()};
+  const rowData=columnKey?{...(current.row_data||{}),[columnKey]:value}:current.row_data;
+  const patch:any={[field]:nextValue,updated_at:new Date().toISOString()};
+  if(columnKey)patch.row_data=rowData;
   const {error}=await supabase.from("dataset_records").update(patch).eq("id",recordId);
   if(error){setMsg("Could not save record update: "+error.message);return;}
   setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((r:any)=>r.id===recordId?{...r,...patch}:r)})));
@@ -233,16 +234,34 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
          {(dataset.columns||[]).map((col:string)=>(
           <th key={col} title={col}>{col}{isAdmin&&<button className="tiny-remove" title={"Remove "+col} onClick={()=>void removeDatasetColumn(dataset,col)}>×</button>}</th>
          ))}
-         <th>Grade</th><th>Course</th><th>Zone</th><th>Remarks</th>{isAdmin&&<><th>Assign staff</th><th>Row action</th></>}
+         {!(dataset.columns||[]).some((c:string)=>/^(grade|class|student level)$/i.test(c.trim()))&&<th>Grade</th>}
+         {!(dataset.columns||[]).some((c:string)=>/^(course|intended course)$/i.test(c.trim()))&&<th>Course</th>}
+         {!(dataset.columns||[]).some((c:string)=>/^(zone|status)$/i.test(c.trim()))&&<th>Zone</th>}
+         {!(dataset.columns||[]).some((c:string)=>/^remarks?$/i.test(c.trim()))&&<th>Remarks</th>}
+         {isAdmin&&<><th>Assign staff</th><th>Row action</th></>}
         </tr></thead>
         <tbody>
-         {(dataset.records||[]).map((record:any)=>(
-          <tr key={record.id}>
-           {(dataset.columns||[]).map((col:string)=><td key={col} title={String(record.row_data?.[col]??"")}>{String(record.row_data?.[col]??"—")}</td>)}
-           <td><select className="field" aria-label="Grade" value={record.student_level||""} onChange={e=>void updateDatasetRecord(record.id,"student_level",e.target.value)}><option value="">Select grade</option>{["11","12","dropper"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>
-           <td><select className="field" aria-label="Course" value={record.intended_course||""} onChange={e=>void updateDatasetRecord(record.id,"intended_course",e.target.value)}><option value="">Select course</option>{["engineering","medical","csit","others"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>
-           <td><select className="field" aria-label="Zone" value={record.status||""} onChange={e=>void updateDatasetRecord(record.id,"status",e.target.value)}><option value="">Select zone</option><option value="red">Red zone — Not interested</option><option value="yellow">Yellow zone — Might be interested</option><option value="green">Green zone — Interested</option><option value="black">Black zone — Not at all interested</option></select></td>
-           <td><input className="field" aria-label="Remarks" defaultValue={record.remarks||""} key={record.id+":"+(record.remarks||"")} placeholder="Add remarks" onBlur={e=>{if(e.target.value!==(record.remarks||""))void updateDatasetRecord(record.id,"remarks",e.target.value);}}/></td>
+         {(dataset.records||[]).map((record:any)=>{
+          const columns=(dataset.columns||[]) as string[];
+          const gradeCol=columns.find((c:string)=>/^(grade|class|student level)$/i.test(c.trim()));
+          const courseCol=columns.find((c:string)=>/^(course|intended course)$/i.test(c.trim()));
+          const zoneCol=columns.find((c:string)=>/^(zone|status)$/i.test(c.trim()));
+          const remarksCol=columns.find((c:string)=>/^remarks?$/i.test(c.trim()));
+          const zone=String((zoneCol?record.row_data?.[zoneCol]:null)||record.status||"").toLowerCase();
+          const zoneBackground:Record<string,string>={red:"#fee2e2",yellow:"#fef3c7",green:"#dcfce7",black:"#e5e7eb"};
+          return <tr key={record.id} style={{backgroundColor:zoneBackground[zone]||undefined}}>
+           {columns.map((col:string)=>{
+            const normalized=col.trim().toLowerCase();
+            if(gradeCol===col)return <td key={col}><select className="field" aria-label="Grade" value={String(record.row_data?.[col]||record.student_level||"").toLowerCase()} onChange={e=>void updateDatasetRecord(record.id,"student_level",e.target.value,col)}><option value="">Select grade</option>{["11","12","dropper"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>;
+            if(courseCol===col)return <td key={col}><select className="field" aria-label="Course" value={String(record.row_data?.[col]||record.intended_course||"").toLowerCase()} onChange={e=>void updateDatasetRecord(record.id,"intended_course",e.target.value,col)}><option value="">Select course</option>{["engineering","medical","csit","others"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>;
+            if(zoneCol===col)return <td key={col}><select className="field" aria-label="Zone" value={zone} onChange={e=>void updateDatasetRecord(record.id,"status",e.target.value,col)}><option value="">Select zone</option>{["black","red","yellow","green"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>;
+            if(remarksCol===col)return <td key={col}><input className="field" aria-label="Remarks" defaultValue={String(record.row_data?.[col]??record.remarks??"")} key={record.id+":"+String(record.row_data?.[col]??record.remarks??"")} placeholder="Add remarks" onBlur={e=>{if(e.target.value!==String(record.row_data?.[col]??record.remarks??""))void updateDatasetRecord(record.id,"remarks",e.target.value,col);}}/></td>;
+            return <td key={col} title={String(record.row_data?.[col]??"")}>{String(record.row_data?.[col]??"—")}</td>;
+           })}
+           {!gradeCol&&<td><select className="field" aria-label="Grade" value={record.student_level||""} onChange={e=>void updateDatasetRecord(record.id,"student_level",e.target.value)}><option value="">Select grade</option>{["11","12","dropper"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>}
+           {!courseCol&&<td><select className="field" aria-label="Course" value={record.intended_course||""} onChange={e=>void updateDatasetRecord(record.id,"intended_course",e.target.value)}><option value="">Select course</option>{["engineering","medical","csit","others"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>}
+           {!zoneCol&&<td><select className="field" aria-label="Zone" value={zone} onChange={e=>void updateDatasetRecord(record.id,"status",e.target.value)}><option value="">Select zone</option>{["black","red","yellow","green"].map(x=><option key={x} value={x}>{x}</option>)}</select></td>}
+           {!remarksCol&&<td><input className="field" aria-label="Remarks" defaultValue={record.remarks||""} key={record.id+":"+(record.remarks||"")} placeholder="Add remarks" onBlur={e=>{if(e.target.value!==(record.remarks||""))void updateDatasetRecord(record.id,"remarks",e.target.value);}}/></td>}
            {isAdmin&&<td><div className="dataset-assignment"><select className="field" aria-label="Assign record to staff" value={record.assigned_to||""} disabled={assigningRecords.includes(record.id)} onChange={e=>void assignDatasetRecord(record.id,e.target.value)}><option value="">Unassigned</option>{staff.map(member=><option key={member.id} value={member.id}>{member.username}{member.full_name?" — "+member.full_name:""}</option>)}</select></div></td>}
            {isAdmin&&<td><button className="btn danger" onClick={()=>void removeDatasetRow(dataset.id,record.id)}>Remove</button></td>}
           </tr>
