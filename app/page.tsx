@@ -157,7 +157,7 @@ export default async function Home() {
   for (let offset = 0; ; offset += datasetPageSize) {
     const { data: pageRows, error } = await supabase
       .from("dataset_records")
-      .select("id,dataset_id,row_data,assigned_to,updated_at")
+      .select("id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks,created_at,updated_at")
       .order("updated_at", { ascending: false })
       .range(offset, offset + datasetPageSize - 1);
     if (error) {
