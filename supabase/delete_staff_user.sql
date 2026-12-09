@@ -103,7 +103,7 @@ do $
 declare t text;
 begin
   if exists(select 1 from pg_publication where pubname='supabase_realtime') then
-    foreach t in array array['profiles','students','dataset_call_logs'] loop
+    foreach t in array array['profiles','students','call_logs','datasets','dataset_records','dataset_call_logs'] loop
       if to_regclass('public.'||t) is not null
          and not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=t) then
         execute format('alter publication supabase_realtime add table public.%I',t);
