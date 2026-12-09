@@ -280,11 +280,12 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const dataset=liveDatasets.find((ds:any)=>(ds.records||[]).some((r:any)=>r.id===recordId));
   const current=dataset?.records?.find((r:any)=>r.id===recordId);
   if(!current)return;
-  const status=String(current.status||"").toLowerCase();
+  const columns=(dataset?.columns||[]) as string[];
+  const zoneCol=columns.find((name:string)=>/^(zone|status)$/i.test(name.trim()));
+  const status=String(current.status||current.row_data?.[zoneCol||""]||"").toLowerCase();
   if(!status){setMsg("Select a call status before logging this call.");return;}
   const {data:{user}}=await supabase.auth.getUser();
   if(!user){setMsg("Your session expired. Sign in again.");return;}
-  const columns=(dataset?.columns||[]) as string[];
   const gradeCol=columns.find((name:string)=>/^(grade|class|student level)$/i.test(name.trim()));
   const courseCol=columns.find((name:string)=>/^(course|intended course)$/i.test(name.trim()));
   const {error}=await supabase.from("dataset_call_logs").insert({record_id:recordId,staff_id:user.id,status,remarks:current.remarks||"",student_level:current.student_level||current.row_data?.[gradeCol||""]||null,intended_course:current.intended_course||current.row_data?.[courseCol||""]||null});
