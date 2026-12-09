@@ -18,12 +18,17 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
    .on("postgres_changes",{event:"*",schema:"public",table:"dataset_records"},payload=>{
     const record=(payload.new||payload.old) as any;
     if(!record?.id)return;
-    setLiveDatasets(prev=>prev.map(ds=>{
-     if(ds.id!==record.dataset_id)return ds;
-     if(payload.eventType==="DELETE")return {...ds,records:(ds.records||[]).filter((r:any)=>r.id!==record.id)};
-     const exists=(ds.records||[]).some((r:any)=>r.id===record.id);
-     return {...ds,records:exists?(ds.records||[]).map((r:any)=>r.id===record.id?{...r,...payload.new}:r):[...(ds.records||[]),payload.new]};
-    }));
+    setLiveDatasets(prev=>{
+     const found=prev.some(ds=>ds.id===record.dataset_id);
+     if(!found&&payload.eventType!=="DELETE")return [...prev,{id:record.dataset_id,name:"Loading workbook…",columns:[],records:[payload.new]}];
+     return prev.map(ds=>{
+      if(ds.id!==record.dataset_id)return ds;
+      if(payload.eventType==="DELETE")return {...ds,records:(ds.records||[]).filter((r:any)=>r.id!==record.id)};
+      const exists=(ds.records||[]).some((r:any)=>r.id===record.id);
+      return {...ds,records:exists?(ds.records||[]).map((r:any)=>r.id===record.id?{...r,...payload.new}:r):[...(ds.records||[]),payload.new]};
+     });
+    });
+    if(payload.eventType!=="DELETE")void supabase.from("datasets").select("id,name,columns").eq("id",record.dataset_id).maybeSingle().then(({data}:any)=>{if(data)setLiveDatasets(prev=>prev.map(ds=>ds.id===data.id?{...ds,...data}:ds));});
    }).subscribe();
   return ()=>{void supabase.removeChannel(channel);};
  },[]);
