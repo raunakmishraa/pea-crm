@@ -286,7 +286,7 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
            {isAdmin&&<td><div className="dataset-assignment"><select className="field" aria-label="Assign record to staff" value={record.assigned_to||""} disabled={assigningRecords.includes(record.id)} onChange={e=>void assignDatasetRecord(record.id,e.target.value)}><option value="">Unassigned</option>{staff.map(member=><option key={member.id} value={member.id}>{member.username}{member.full_name?" — "+member.full_name:""}</option>)}</select></div></td>}
            {isAdmin&&<td><button className="btn danger" onClick={()=>void removeDatasetRow(dataset.id,record.id)}>Remove</button></td>}
           </tr>
-         ))}
+         })}
         </tbody>
        </table>
        {!dataset.records?.length&&<p className="muted" style={{padding:14}}>{isAdmin?"No records in this workbook.":"No records are assigned to your account in this workbook."}</p>}
