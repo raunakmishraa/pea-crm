@@ -44,17 +44,20 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
     const emailIndex=findColumn(["email","email address"]);
     const statusIndex=findColumn(["status","call status"]);
     const remarkIndex=findColumn(["remark","remarks","comment","comments","notes"]);
-    const duplicateMap=new Map<string,any[]>();
+    const duplicateRows=new Map<string,any[]>();
+    const identityToRow=new Map<string,string>();
     const completeness=(row:any[])=>Number(statusIndex>=0&&String(row[statusIndex]??"").trim()!=="")+Number(remarkIndex>=0&&String(row[remarkIndex]??"").trim()!=="");
     for(const row of rows){
       const phone=phoneIndex>=0?String(row[phoneIndex]??"").replace(/\\D/g,""):"";
       const email=emailIndex>=0?String(row[emailIndex]??"").trim().toLowerCase():"";
-      const key=phone||email?(phone&&email?`p:${phone}|e:${email}`:phone?`p:${phone}`:`e:${email}`):"";
-      if(!key){duplicateMap.set(`unique:${duplicateMap.size}`,row);continue;}
-      const prior=duplicateMap.get(key);
-      if(!prior||completeness(row)>completeness(prior))duplicateMap.set(key,row);
+      const keys=[phone?`p:${phone}`:"",email?`e:${email}`:""].filter(Boolean);
+      const matched=keys.map(key=>identityToRow.get(key)).find(Boolean);
+      if(!matched){const id=`row:${duplicateRows.size}`;duplicateRows.set(id,row);keys.forEach(key=>identityToRow.set(key,id));continue;}
+      const prior=duplicateRows.get(matched)!;
+      if(completeness(row)>completeness(prior))duplicateRows.set(matched,row);
+      keys.forEach(key=>identityToRow.set(key,matched));
     }
-    rows=Array.from(duplicateMap.values());
+    rows=Array.from(duplicateRows.values());
     if(!rows.length){skippedSheets++;continue;}
     const assignedIndex=headers.findIndex(h=>["assigned","assigned to","assigned_to","username","staff username","assigned username","staff"].includes(h.toLowerCase()));
     const {data:dataset,error:datasetError}=await supabase.from("datasets").insert({name:wb.SheetNames.length>1?`${file.name.replace(/\.(xlsx|xls)$/i,"")} — ${sheetName}`:file.name.replace(/\.(xlsx|xls)$/i,""),source_filename:file.name,columns:headers,created_by:currentUser}).select("id").single();
