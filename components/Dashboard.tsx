@@ -24,6 +24,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
    .on("postgres_changes",{event:"*",schema:"public",table:"dataset_records"},payload=>{
     const record=(payload.new||payload.old) as any;
     if(!record?.id)return;
+    setReportAssignments(prev=>payload.eventType==="DELETE"?prev.filter(row=>row.id!==record.id):prev.some(row=>row.id===record.id)?prev.map(row=>row.id===record.id?{...row,...record,source:"workbook"}:row):[{...record,source:"workbook"},...prev]);
     setLiveDatasets(prev=>{
      const found=prev.some(ds=>ds.id===record.dataset_id);
      if(!found&&payload.eventType!=="DELETE")return [...prev,{id:record.dataset_id,name:"Loading workbook…",columns:[],records:[payload.new]}];
@@ -35,6 +36,10 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
      });
     });
     if(payload.eventType!=="DELETE")void supabase.from("datasets").select("id,name,columns").eq("id",record.dataset_id).maybeSingle().then(({data}:any)=>{if(data)setLiveDatasets(prev=>prev.map(ds=>ds.id===data.id?{...ds,...data}:ds));});
+   })
+   .on("postgres_changes",{event:"*",schema:"public",table:"students"},payload=>{
+    const changed=(payload.new||payload.old) as any;
+    if(changed?.id){setReportAssignments(prev=>payload.eventType==="DELETE"?prev.filter(row=>row.id!==changed.id):prev.some(row=>row.id===changed.id)?prev.map(row=>row.id===changed.id?{...row,...changed,source:"student"}:row):[{...changed,source:"student"},...prev]);}
    })
    .on("postgres_changes",{event:"*",schema:"public",table:"profiles"},payload=>{
     const changed=(payload.new||payload.old) as any;
@@ -192,7 +197,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
  async function deleteDataset(dataset:any){if(!isAdmin||deletingDatasets.includes(dataset.id))return;if(!window.confirm(`Permanently delete workbook "${dataset.name}" and all ${dataset.records?.length||0} records inside it? This cannot be undone.`))return;setDeletingDatasets(prev=>[...prev,dataset.id]);setMsg("");const {error:recordsError}=await supabase.from("dataset_records").delete().eq("dataset_id",dataset.id);if(recordsError){setMsg("Could not delete workbook records: "+recordsError.message);setDeletingDatasets(prev=>prev.filter(id=>id!==dataset.id));return;}const {error:datasetError}=await supabase.from("datasets").delete().eq("id",dataset.id);if(datasetError){setMsg("Workbook rows were deleted, but the workbook itself could not be deleted: "+datasetError.message);setDeletingDatasets(prev=>prev.filter(id=>id!==dataset.id));return;}setLiveDatasets(prev=>prev.filter(ds=>ds.id!==dataset.id));setSelectedRecordIds(prev=>prev.filter(id=>!(dataset.records||[]).some((r:any)=>r.id===id)));setMsg(`Workbook "${dataset.name}" and its records were deleted.`);setDeletingDatasets(prev=>prev.filter(id=>id!==dataset.id));}
  function toggleRecordSelection(recordId:string,checked:boolean){setSelectedRecordIds(prev=>checked?(prev.includes(recordId)?prev:[...prev,recordId]):prev.filter(id=>id!==recordId));}
  function toggleWorkbookSelection(dataset:any,checked:boolean){const ids=(dataset.records||[]).map((r:any)=>r.id);setSelectedRecordIds(prev=>checked?Array.from(new Set([...prev,...ids])):prev.filter(id=>!ids.includes(id)));}
- async function bulkAssignSelected(){if(!isAdmin||!selectedRecordIds.length||bulkAssigning)return;setBulkAssigning(true);setMsg("");const ids=[...selectedRecordIds];let failed=0;for(let i=0;i<ids.length;i+=200){const batch=ids.slice(i,i+200);const {error}=await supabase.from("dataset_records").update({assigned_to:bulkAssignee||null}).in("id",batch);if(error){failed+=batch.length;continue;}setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((record:any)=>batch.includes(record.id)?{...record,assigned_to:bulkAssignee||null}:record)})));}if(!failed)setSelectedRecordIds([]);setMsg(failed?`Bulk assignment partially failed: ${failed} record(s) could not be updated.`:`Assigned ${ids.length} selected record(s) ${bulkAssignee?"to the selected staff member":"as unassigned"}.`);setBulkAssigning(false);}
+ async function bulkAssignSelected(){if(!isAdmin||!selectedRecordIds.length||bulkAssigning)return;setBulkAssigning(true);setMsg("");const ids=[...selectedRecordIds];let failed=0;for(let i=0;i<ids.length;i+=200){const batch=ids.slice(i,i+200);const {error}=await supabase.from("dataset_records").update({assigned_to:bulkAssignee||null}).in("id",batch);if(error){failed+=batch.length;continue;}setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((record:any)=>batch.includes(record.id)?{...record,assigned_to:bulkAssignee||null}:record)})));setReportAssignments(prev=>prev.map(row=>batch.includes(row.id)?{...row,assigned_to:bulkAssignee||null}:row));}if(!failed)setSelectedRecordIds([]);setMsg(failed?`Bulk assignment partially failed: ${failed} record(s) could not be updated.`:`Assigned ${ids.length} selected record(s) ${bulkAssignee?"to the selected staff member":"as unassigned"}.`);setBulkAssigning(false);}
  async function addDatasetRow(datasetId:string){
   const {data,error}=await supabase.from("dataset_records").insert({dataset_id:datasetId,row_data:{},assigned_to:null}).select("*").single();
   if(error||!data){setMsg("Could not add row: "+(error?.message||"Unknown error"));return;}
@@ -277,6 +282,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   if(error){setMsg("Assignment failed: "+error.message);}
   else{
    setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((record:any)=>record.id===recordId?{...record,assigned_to:staffId||null}:record)})));
+   setReportAssignments(prev=>prev.map(row=>row.id===recordId?{...row,assigned_to:staffId||null}:row));
    setMsg(staffId?"Record assigned successfully.":"Record set to unassigned.");
   }
   setAssigningRecords(prev=>prev.filter(id=>id!==recordId));
@@ -293,7 +299,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   if(!isAdmin||deletingStaff.includes(member.id))return;
   if(!window.confirm(`Permanently delete staff account "${member.username}"? Their assigned student and workbook records will become unassigned. Historical call and assignment logs will be retained without the deleted staff account reference.`))return;
   setDeletingStaff(prev=>[...prev,member.id]);setUserMsg("");
-  try{const response=await fetch("/api/admin/users",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_id:member.id})});const result=await response.json();if(!response.ok){setUserMsg(result.error||"Could not delete staff account.");return;}setStaffMembers(prev=>prev.filter(item=>item.id!==member.id));setUserMsg(result.message||"Staff account deleted.");}catch(error){setUserMsg(error instanceof Error?error.message:"Could not delete staff account.");}finally{setDeletingStaff(prev=>prev.filter(id=>id!==member.id));}
+  try{const response=await fetch("/api/admin/users",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_id:member.id})});const result=await response.json();if(!response.ok){setUserMsg(result.error||"Could not delete staff account.");return;}setStaffMembers(prev=>prev.filter(item=>item.id!==member.id));setReportAssignments(prev=>prev.map(row=>row.assigned_to===member.id?{...row,assigned_to:null}:row));setUserMsg(result.message||"Staff account deleted.");}catch(error){setUserMsg(error instanceof Error?error.message:"Could not delete staff account.");}finally{setDeletingStaff(prev=>prev.filter(id=>id!==member.id));}
  }
  async function reassign(id:string,username:string){const {data}=await supabase.from("profiles").select("id").eq("username",username).single();if(!data){setMsg("Username not found.");return;}const {error}=await supabase.from("students").update({assigned_to:data.id}).eq("id",id);setMsg(error?"Reassignment failed: "+error.message:"Record reassigned.");if(!error)location.reload();}
  return <main className="shell"><div aria-hidden="true" className="confidential-watermark">CONFIDENTIAL · {profile.username}</div><header className="top"><div><div className="brand">◈ Call Team CRM</div><div className="muted" style={{fontSize:13}}>{isAdmin?"Administrator workspace":"Staff workspace"} · {profile.full_name||profile.username}</div></div><button className="btn secondary" onClick={signOut}>Sign out</button></header>
