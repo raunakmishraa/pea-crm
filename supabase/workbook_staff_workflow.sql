@@ -93,6 +93,14 @@ begin
   ) then
     alter publication supabase_realtime add table public.datasets;
   end if;
-end $$;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'call_logs'
+  ) then
+    alter publication supabase_realtime add table public.call_logs;
+  end if;
+end $;
 
 notify pgrst, 'reload schema';
