@@ -152,20 +152,41 @@ export async function DELETE(request: Request) {
     const adminClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const { error: deleteError } = await adminClient.rpc("delete_staff_user", {
+    const { data: deletion, error: deleteError } = await adminClient.rpc("delete_staff_user", {
       p_user_id: userId,
     });
 
     if (deleteError) {
+      console.error("Staff deletion RPC failed:", {
+        code: deleteError.code,
+        message: deleteError.message,
+        details: deleteError.details,
+        hint: deleteError.hint,
+      });
       return NextResponse.json(
-        { error: `Could not delete staff account: ${deleteError.message}. Apply supabase/delete_staff_user.sql first.` },
+        { error: `Could not delete staff account: ${deleteError.message}. Run the latest supabase/delete_staff_user.sql migration in this Supabase project, then retry.` },
+        { status: 500 }
+      );
+    }
+
+    // Verify the Auth account is gone before telling the dashboard it succeeded.
+    const { data: remainingProfile, error: verifyError } = await adminClient
+      .from("profiles")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+    if (verifyError || remainingProfile) {
+      return NextResponse.json(
+        { error: verifyError?.message || "The account still exists after the deletion operation. No success was reported." },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: "Staff account deleted. Their assigned records are now unassigned; historical activity has been retained.",
+      message: `Staff account deleted. ${Number(deletion?.unassigned_students || 0) + Number(deletion?.unassigned_workbook_records || 0)} record(s) are now unassigned; their statuses, remarks, workbook values and call history were preserved.`,
+      unassigned_students: deletion?.unassigned_students || 0,
+      unassigned_workbook_records: deletion?.unassigned_workbook_records || 0,
     });
   } catch (error) {
     console.error("Staff account deletion failed:", error);
