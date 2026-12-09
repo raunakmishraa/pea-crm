@@ -111,16 +111,32 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
  }
  async function removeDatasetColumn(dataset:any,column:string){
   if(!window.confirm(`Remove the "${column}" column and its values from this workbook?`))return;
+  setMsg("");
   const columns=(dataset.columns||[]).filter((x:string)=>x!==column);
   const {error:columnError}=await supabase.from("datasets").update({columns}).eq("id",dataset.id);
   if(columnError){setMsg("Could not remove column: "+columnError.message);return;}
+  // Update the visible workbook as soon as its column definition is saved.
+  setLiveDatasets(prev=>prev.map(ds=>ds.id===dataset.id?{
+   ...ds,
+   columns,
+   records:(ds.records||[]).map((record:any)=>{
+    const rowData={...(record.row_data||{})};
+    delete rowData[column];
+    return {...record,row_data:rowData};
+   })
+  }:ds));
   const records=dataset.records||[];
-  for(const record of records){
-   const rowData={...(record.row_data||{})};delete rowData[column];
+  const results=await Promise.all(records.map(async(record:any)=>{
+   const rowData={...(record.row_data||{})};
+   delete rowData[column];
    const {error}=await supabase.from("dataset_records").update({row_data:rowData}).eq("id",record.id);
-   if(error){setMsg("Column removed from settings, but a row could not be updated: "+error.message);return;}
+   return error;
+  }));
+  const failed=results.filter(Boolean);
+  if(failed.length){
+   setMsg(`Column removed from the workbook view, but ${failed.length} record value(s) could not be cleaned up in the database: ${failed[0].message}`);
+   return;
   }
-  setLiveDatasets(prev=>prev.map(ds=>ds.id===dataset.id?{...ds,columns,records:records.map((r:any)=>{const rowData={...(r.row_data||{})};delete rowData[column];return {...r,row_data:rowData};})}:ds));
   setMsg("Column removed.");
  }
  async function assignDatasetRecord(recordId:string,staffId:string){
@@ -144,7 +160,7 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
   setCreatingUser(false);if(response.ok)formElement.reset();
  }
  async function reassign(id:string,username:string){const {data}=await supabase.from("profiles").select("id").eq("username",username).single();if(!data){setMsg("Username not found.");return;}const {error}=await supabase.from("students").update({assigned_to:data.id}).eq("id",id);setMsg(error?"Reassignment failed: "+error.message:"Record reassigned.");if(!error)location.reload();}
- return <main className="shell" onCopy={e=>e.preventDefault()} onContextMenu={e=>e.preventDefault()}><header className="top"><div><div className="brand">◈ Call Team CRM</div><div className="muted" style={{fontSize:13}}>{isAdmin?"Administrator workspace":"Staff workspace"} · {profile.full_name||profile.username}</div></div><button className="btn secondary" onClick={signOut}>Sign out</button></header>
+ return <main className="shell"><div aria-hidden="true" className="confidential-watermark">CONFIDENTIAL · {profile.username}</div><header className="top"><div><div className="brand">◈ Call Team CRM</div><div className="muted" style={{fontSize:13}}>{isAdmin?"Administrator workspace":"Staff workspace"} · {profile.full_name||profile.username}</div></div><button className="btn secondary" onClick={signOut}>Sign out</button></header>
  <div className="mobile-nav-head"><button className="btn secondary hamburger" onClick={()=>setMobileNavOpen(v=>!v)} aria-expanded={mobileNavOpen}>☰ Menu</button></div><div className="layout"><aside className={"side "+(mobileNavOpen?"side-open":"")}><a className="navitem active" href="/" onClick={()=>setMobileNavOpen(false)}>Overview</a><button type="button" className="navitem" onClick={()=>{document.getElementById("records")?.scrollIntoView({behavior:"smooth",block:"start"});setMobileNavOpen(false);}}>Call records</button>{isAdmin&&<button type="button" className="navitem" onClick={()=>{document.getElementById("admin")?.scrollIntoView({behavior:"smooth",block:"start"});setMobileNavOpen(false);}}>Admin tools</button>}<div className="side-workbooks"><b>Workbooks</b>{liveDatasets.map((ds:any)=><button key={ds.id} className="navitem workbook-link" onClick={()=>{setClosedBooks(prev=>prev.filter(x=>x!==ds.id));setMinimizedBooks(prev=>prev.filter(x=>x!==ds.id));setTimeout(()=>document.getElementById("workbook-"+ds.id)?.scrollIntoView({behavior:"smooth",block:"start"}),0);setMobileNavOpen(false);}}>{closedBooks.includes(ds.id)?"↗ ":""}{ds.name}</button>)}</div><button className="navitem signout-nav" onClick={signOut}>Sign out</button><div className="notice" style={{marginTop:12}}>Private staff data. Access is limited by your account permissions.</div></aside>
  <section><div className="grid">{[["Assigned students",stats.assigned],["Calls made",stats.totalCalls],["Calls today",stats.todayCalls],["Interested",stats.interested]].map(([label,value])=><div className="card" key={String(label)}><div className="muted" style={{fontSize:13}}>{label}</div><div className="stat">{value}</div></div>)}</div>
  {isAdmin&&<div id="admin" className="card" style={{marginTop:18}}><h3 style={{marginTop:0}}>Admin tools</h3><p className="muted" style={{fontSize:13}}>Upload student data. The Excel “Assigned” column is matched to staff usernames. Records with unknown usernames remain unassigned.</p><div className="actions"><label className="btn" style={{display:"inline-block"}}>Upload XLSX<input type="file" accept=".xlsx,.xls" hidden onChange={e=>{if(e.target.files?.[0])void importExcel(e.target.files[0]);e.currentTarget.value="";}}/></label><button className="btn secondary" onClick={exportAll}>Export legacy student list</button></div><div className="admin-subpanel"><h4>Create staff account</h4><p className="muted" style={{fontSize:13}}>Create the account without sending an email. Share the login email and temporary password with the staff member securely.</p><form className="user-form" onSubmit={createStaff}><input className="field" name="full_name" placeholder="Full name" autoComplete="name" required/><input className="field" name="username" placeholder="Username" autoComplete="username" required/><input className="field" name="email" type="email" placeholder="Login email address" autoComplete="email" required/><input className="field" name="password" type="password" placeholder="Temporary password (minimum 8 characters)" autoComplete="new-password" minLength={8} required/><button className="btn" disabled={creatingUser}>{creatingUser?"Creating account…":"Create staff account"}</button></form>{userMsg&&<p className="form-message">{userMsg}</p>}</div></div>}
@@ -205,5 +221,5 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
  <div className="tablewrap"><table><thead><tr><th>Student</th><th>Phone</th><th>College</th><th>Status</th><th>Student type</th><th>Last update</th><th>Action</th></tr></thead><tbody>{filtered.map(s=><tr key={s.id}><td><b>{s.full_name||"—"}</b><div className="muted">{s.roll_number}</div></td><td>{s.phone||"—"}</td><td>{s.college_name||"—"}</td><td>{s.status?<span className={"pill "+s.status}>{statuses.find(x=>x[0]===s.status)?.[1]||s.status}</span>:"—"}</td><td>{[s.student_level,s.intended_course].filter(Boolean).join(" · ")||"—"}</td><td>{s.updated_at?new Date(s.updated_at).toLocaleDateString():"—"}</td><td><button className="btn secondary" onClick={()=>setSelected(s)}>Update call</button></td></tr>)}</tbody></table>{filtered.length===0&&<p className="muted" style={{padding:20}}>No assigned records found.</p>}</div>
  {selected&&<div className="card" style={{marginTop:18}}><div style={{display:"flex",justifyContent:"space-between"}}><h3 style={{marginTop:0}}>Update call · {selected.full_name}</h3><button className="btn secondary" onClick={()=>setSelected(null)}>Close</button></div><form onSubmit={saveCall}><label>Call status</label><select className="field" name="status" defaultValue={selected.status||"cnr"} style={{margin:"6px 0 14px"}}>{statuses.map(([v,l])=><option value={v} key={v}>{l}</option>)}</select><label>Student level</label><select className="field" name="level" defaultValue={selected.student_level||""} style={{margin:"6px 0 14px"}}><option value="">Select</option>{["Class 11","Class 12","Dropper"].map(x=><option key={x}>{x}</option>)}</select><label>Intended course</label><select className="field" name="course" defaultValue={selected.intended_course||""} style={{margin:"6px 0 14px"}}><option value="">Select</option>{["Medical","Engineering","CSIT","Other"].map(x=><option key={x}>{x}</option>)}</select><label>Remarks</label><textarea className="field" name="remarks" rows={3} defaultValue={selected.remarks||""} style={{margin:"6px 0 14px"}}/><button className="btn" disabled={saving}>{saving?"Saving…":"Save call update"}</button></form></div>}
  <div className="card" style={{marginTop:18}}><h3 style={{marginTop:0}}>Recent call activity</h3>{recentLogs.length?recentLogs.map((l:any)=><div key={l.id} style={{padding:"9px 0",borderBottom:"1px solid #edf0f4",fontSize:13}}><b>{l.student?.full_name||"Student"}</b> · {l.status} <span className="muted">· {new Date(l.created_at).toLocaleString()}</span><div className="muted">{l.remarks}</div></div>):<p className="muted">No call activity yet.</p>}</div>
- </section></div><p className="muted" style={{fontSize:11,marginTop:22}}>Screen capture cannot be fully prevented in a web browser. Copy and context-menu restrictions are deterrents only; enforce data access with Supabase RLS.</p></main>;
+ </section></div><p className="muted" style={{fontSize:11,marginTop:22}}>This workspace uses a visible account watermark. Web browsers cannot reliably detect or block operating-system screenshots; protect records with Supabase access policies.</p></main>;
 }
