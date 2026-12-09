@@ -268,11 +268,11 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const {error}=await supabase.from("dataset_records").update(patch).eq("id",recordId);
   if(error){setMsg("Could not save record update: "+error.message);return;}
   setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((r:any)=>r.id===recordId?{...r,...patch}:r)})));
-  if(field==="status"&&value&&String(current.status||"").toLowerCase()!==String(value).toLowerCase()){
+  if(field==="status"&&value&&!isAdmin&&String(current.status||"").toLowerCase()!==String(value).toLowerCase()){
    const {data:{user}}=await supabase.auth.getUser();
    if(user){const columns=(dataset?.columns||[]) as string[];const gradeCol=columns.find((name:string)=>/^(grade|class|student level)$/i.test(name.trim()));const courseCol=columns.find((name:string)=>/^(course|intended course)$/i.test(name.trim()));const {error:logError}=await supabase.from("dataset_call_logs").insert({record_id:recordId,staff_id:user.id,status:value,remarks:current.remarks||"",student_level:current.student_level||current.row_data?.[gradeCol||""]||null,intended_course:current.intended_course||current.row_data?.[courseCol||""]||null});if(logError){setMsg("Record updated, but call history could not be saved: "+logError.message);return;}}
   }
-  setMsg("Record updated and call logged.");
+  setMsg(field==="status"&&!isAdmin?"Record updated and call logged.":"Record updated.");
  }
  async function assignDatasetRecord(recordId:string,staffId:string){
   if(assigningRecords.includes(recordId))return;
@@ -380,7 +380,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
           const zoneCol=columns.find((c:string)=>/^(zone|status)$/i.test(c.trim()));
           const remarksCol=columns.find((c:string)=>/^remarks?$/i.test(c.trim()));
           const zone=String((zoneCol?record.row_data?.[zoneCol]:null)||record.status||"").toLowerCase();
-          const zoneBackground:Record<string,string>={red:"#fee2e2",yellow:"#fef3c7",green:"#dcfce7",black:"#e5e7eb"};
+          const zoneBackground:Record<string,string>={red:"#fee2e2",yellow:"#fef3c7",green:"#dcfce7",black:"#e5e7eb",cnr:"#e0e7ff"};
           return <tr key={record.id} style={{backgroundColor:zoneBackground[zone]||undefined}}>
            {isAdmin&&<td><input type="checkbox" aria-label={`Select record ${record.id}`} checked={selectedRecordIds.includes(record.id)} onChange={e=>toggleRecordSelection(record.id,e.target.checked)}/></td>}
            {columns.map((col:string)=>{
