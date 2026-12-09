@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 type Student={id:string;full_name:string|null;phone:string|null;email:string|null;roll_number:string|null;college_name:string|null;assigned_to:string|null;status:string|null;student_level:string|null;intended_course:string|null;remarks:string|null;updated_at:string};
 const statuses=[["red","Not interested"],["yellow","May be interested"],["green","Interested"],["black","Completely not interested"],["cnr","CNR"]];
 export default function Dashboard({profile,isAdmin,stats,students:initial,recentLogs,datasets=[],staff=[],datasetSetupError=null}:{profile:any;isAdmin:boolean;stats:any;students:Student[];recentLogs:any[];datasets?:any[];staff?:{id:string;username:string;full_name:string|null}[];datasetSetupError?:{errors:Array<{table:string;code:string;message:string;details:string;hint:string;missingTable:boolean;permissionDenied:boolean}>;migrationRequired:boolean;permissionIssue:boolean}|null}){
- const [students,setStudents]=useState(initial); const [search,setSearch]=useState(""); const [mobileNavOpen,setMobileNavOpen]=useState(false); const [minimizedBooks,setMinimizedBooks]=useState<string[]>([]); const [closedBooks,setClosedBooks]=useState<string[]>([]); const [liveDatasets,setLiveDatasets]=useState(datasets); const [selected,setSelected]=useState<Student|null>(null); const [saving,setSaving]=useState(false); const [msg,setMsg]=useState(""); const [creatingUser,setCreatingUser]=useState(false); const [userMsg,setUserMsg]=useState("");
+ const [students,setStudents]=useState(initial); const [search,setSearch]=useState(""); const [mobileNavOpen,setMobileNavOpen]=useState(false); const [minimizedBooks,setMinimizedBooks]=useState<string[]>(()=>datasets.map((dataset:any)=>dataset.id)); const [closedBooks,setClosedBooks]=useState<string[]>([]); const [liveDatasets,setLiveDatasets]=useState(datasets); const [assigningRecords,setAssigningRecords]=useState<string[]>([]); const [selected,setSelected]=useState<Student|null>(null); const [saving,setSaving]=useState(false); const [msg,setMsg]=useState(""); const [creatingUser,setCreatingUser]=useState(false); const [userMsg,setUserMsg]=useState("");
  const supabase=createClient();
  const filtered=useMemo(()=>students.filter(s=>[s.full_name,s.phone,s.email,s.roll_number,s.college_name].join(" ").toLowerCase().includes(search.toLowerCase())),[students,search]);
  async function saveCall(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(!selected)return;setSaving(true);setMsg("");const f=new FormData(e.currentTarget);const status=String(f.get("status"));const remarks=String(f.get("remarks")||"");const level=String(f.get("level")||"");const course=String(f.get("course")||"");
@@ -124,10 +124,16 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
   setMsg("Column removed.");
  }
  async function assignDatasetRecord(recordId:string,staffId:string){
+  if(assigningRecords.includes(recordId))return;
+  setAssigningRecords(prev=>[...prev,recordId]);
+  setMsg("");
   const {error}=await supabase.from("dataset_records").update({assigned_to:staffId||null}).eq("id",recordId);
-  if(error){setMsg("Assignment failed: "+error.message);return;}
-  setMsg(staffId?"Record assigned successfully.":"Record set to unassigned.");
-  location.reload();
+  if(error){setMsg("Assignment failed: "+error.message);}
+  else{
+   setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((record:any)=>record.id===recordId?{...record,assigned_to:staffId||null}:record)})));
+   setMsg(staffId?"Record assigned successfully.":"Record set to unassigned.");
+  }
+  setAssigningRecords(prev=>prev.filter(id=>id!==recordId));
  }
  async function createStaff(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();const formElement=e.currentTarget;setCreatingUser(true);setUserMsg("");
@@ -182,7 +188,7 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
          {(dataset.records||[]).map((record:any)=>(
           <tr key={record.id}>
            {(dataset.columns||[]).map((col:string)=><td key={col} title={String(record.row_data?.[col]??"")}>{String(record.row_data?.[col]??"—")}</td>)}
-           {isAdmin&&<td><div className="dataset-assignment"><select className="field" aria-label="Assign record to staff" value={record.assigned_to||""} onChange={e=>void assignDatasetRecord(record.id,e.target.value)}><option value="">Unassigned</option>{staff.map(member=><option key={member.id} value={member.id}>{member.username}{member.full_name?" — "+member.full_name:""}</option>)}</select></div></td>}
+           {isAdmin&&<td><div className="dataset-assignment"><select className="field" aria-label="Assign record to staff" value={record.assigned_to||""} disabled={assigningRecords.includes(record.id)} onChange={e=>void assignDatasetRecord(record.id,e.target.value)}><option value="">Unassigned</option>{staff.map(member=><option key={member.id} value={member.id}>{member.username}{member.full_name?" — "+member.full_name:""}</option>)}</select></div></td>}
            {isAdmin&&<td><button className="btn danger" onClick={()=>void removeDatasetRow(dataset.id,record.id)}>Remove</button></td>}
           </tr>
          ))}
