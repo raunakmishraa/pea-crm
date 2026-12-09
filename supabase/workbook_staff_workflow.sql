@@ -74,7 +74,7 @@ with check (
 grant select on public.datasets, public.dataset_records to authenticated;
 grant update on public.dataset_records to authenticated;
 
--- Enable Postgres Changes for workbook records so open dashboards receive changes.
+-- Enable Postgres Changes for workbook metadata and records so open dashboards receive additions, deletions, and row changes.
 do $$
 begin
   if not exists (
@@ -84,6 +84,14 @@ begin
       and tablename = 'dataset_records'
   ) then
     alter publication supabase_realtime add table public.dataset_records;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'datasets'
+  ) then
+    alter publication supabase_realtime add table public.datasets;
   end if;
 end $$;
 
