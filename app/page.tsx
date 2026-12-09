@@ -203,7 +203,7 @@ export default async function Home() {
   for (let offset = 0; ; offset += 1000) {
     const { data: pageRows, error } = await supabase
       .from("call_logs")
-      .select("id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at")
+      .select("id,student_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,student:students(full_name,phone)")
       .order("created_at", { ascending: false })
       .range(offset, offset + 999);
     if (error) {
@@ -217,7 +217,7 @@ export default async function Home() {
   for (let offset = 0; ; offset += 1000) {
     const { data: pageRows, error } = await supabase
       .from("dataset_call_logs")
-      .select("id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at")
+      .select("id,record_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,record:dataset_records(row_data)")
       .order("created_at", { ascending: false })
       .range(offset, offset + 999);
     if (error) {
@@ -235,7 +235,7 @@ export default async function Home() {
   for (let offset = 0; ; offset += 1000) {
     const { data: pageRows, error } = await supabase
       .from("students")
-      .select("id,assigned_to,status,student_level,intended_course")
+      .select("id,full_name,phone,assigned_to,status,student_level,intended_course")
       .order("created_at", { ascending: false })
       .range(offset, offset + 999);
     if (error) {
