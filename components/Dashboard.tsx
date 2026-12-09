@@ -263,6 +263,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const current=dataset?.records?.find((r:any)=>r.id===recordId);
   if(!current)return;
   const nextValue=value||null;
+  const rowData=columnKey?{...(current.row_data||{}),[columnKey]:value}:current.row_data;
   const columns=(dataset?.columns||[]) as string[];
   const zoneCol=columns.find((name:string)=>/^(zone|status)$/i.test(name.trim()));
   const remarksCol=columns.find((name:string)=>/^remarks?$/i.test(name.trim()));
@@ -277,7 +278,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const {error}=await supabase.from("dataset_records").update(patch).eq("id",recordId);
   if(error){setMsg("Could not save record update: "+error.message);return;}
   setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((r:any)=>r.id===recordId?{...r,...patch}:r)})));
-  if(!isAdmin&&(statusChanged||remarksChanged)){
+  if(!isAdmin&&((statusChanged&&!!value)||remarksChanged)){
    const {data:{user}}=await supabase.auth.getUser();
    if(user){
     const gradeCol=columns.find((name:string)=>/^(grade|class|student level)$/i.test(name.trim()));
@@ -286,7 +287,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
     if(logError){setMsg("Record updated, but call history could not be saved: "+logError.message);return;}
    }
   }
-  setMsg(!isAdmin&&(statusChanged||remarksChanged)?"Record updated and call logged.":"Record updated.");
+  setMsg(!isAdmin&&((statusChanged&&!!value)||remarksChanged)?"Record updated and call logged.":"Record updated.");
  }
  async function logAnotherDatasetCall(recordId:string){
   if(isAdmin)return;
