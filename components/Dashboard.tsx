@@ -7,6 +7,7 @@ const statuses=[["red","Not interested"],["yellow","May be interested"],["green"
 const reportStatusKeys=["red","yellow","green","black","cnr"];
 function reportLevel(value:any){const raw=value&&typeof value==="object"?(value.student_level||Object.entries(value.row_data||{}).find(([key])=>/^(grade|class|student level)$/i.test(key.trim()))?.[1]):value;const v=String(raw||"").toLowerCase().replace(/^class\s+/,"").trim();return v==="dropper"||v==="droppers"?"droppers":v==="11"||v==="12"?v:"others";}
 function reportCourse(value:any){const raw=value&&typeof value==="object"?(value.intended_course||Object.entries(value.row_data||{}).find(([key])=>/^(course|intended course)$/i.test(key.trim()))?.[1]):value;const v=String(raw||"").toLowerCase().trim();return ["medical","engineering","csit"].includes(v)?v:"others";}
+function reportZone(value:any){const raw=value&&typeof value==="object"?(value.status||Object.entries(value.row_data||{}).find(([key])=>/^(zone|status)$/i.test(key.trim()))?.[1]):value;return String(raw||"").toLowerCase().trim();}
 function dateKey(date:Date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");}
 function mondayStart(date:Date){const d=new Date(date.getFullYear(),date.getMonth(),date.getDate());d.setDate(d.getDate()-((d.getDay()+6)%7));return d;}
 function groupCallsBy(rows:any[],keyFn:(date:Date)=>string){const map=new Map<string,number>();for(const row of rows){const d=new Date(row.created_at);if(!Number.isNaN(d.getTime())){const key=keyFn(d);map.set(key,(map.get(key)||0)+1);}}return Array.from(map,([label,calls])=>({label,calls})).sort((a,b)=>a.label.localeCompare(b.label));}
@@ -106,7 +107,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
    ...reportStatusKeys.map(key=>({Metric:"Calls · "+key.toUpperCase(),Value:statuses[key]})),
    ...Object.entries(levels).map(([key,value])=>({Metric:"Calls · Grade "+key,Value:value})),
    ...Object.entries(courses).map(([key,value])=>({Metric:"Calls · Course "+key,Value:value})),
-   ...reportStatusKeys.map(key=>({Metric:"Currently assigned · "+key.toUpperCase(),Value:assigned.filter(row=>String(row.status||"").toLowerCase()===key).length})),
+   ...reportStatusKeys.map(key=>({Metric:"Currently assigned · "+key.toUpperCase(),Value:assigned.filter(row=>reportZone(row)===key).length})),
    ...["11","12","droppers","others"].map(key=>({Metric:"Currently assigned · Grade "+key,Value:assigned.filter(row=>reportLevel(row)===key).length})),
    ...["medical","engineering","csit","others"].map(key=>({Metric:"Currently assigned · Course "+key,Value:assigned.filter(row=>reportCourse(row)===key).length}))
   ];
