@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-function zoneOf(row:any){const key=Object.keys(row.row_data||{}).find(k=>/^(zone|status)$/i.test(k.trim()));return String(row.row_data?.[key||""]??row.status??"").toLowerCase().trim();}
+function zoneOf(row:any){const key=Object.keys(row.row_data||{}).find(k=>/^(zone|status)$/i.test(k.trim()));return String(row.row_data?.[key||""]||row.status||"").toLowerCase().trim();}
 export async function GET(){
  const supabase=await createClient();
  const {data:{user}}=await supabase.auth.getUser();
@@ -27,7 +27,8 @@ export async function GET(){
   if(row.assigned_to)counts.assigned++;else counts.unassigned++;
   const gradeKey=Object.keys(row.row_data||{}).find(k=>/^(grade|class|student level)$/i.test(k.trim()));
   const courseKey=Object.keys(row.row_data||{}).find(k=>/^(course|intended course)$/i.test(k.trim()));
-  if(zone||row.remarks||row.student_level||row.intended_course||row.row_data?.[gradeKey||""]||row.row_data?.[courseKey||""])counts.updated++;
+  const remarksKey=Object.keys(row.row_data||{}).find(k=>/^remarks?$/i.test(k.trim()));
+  if(zone||row.remarks||row.student_level||row.intended_course||row.row_data?.[gradeKey||""]||row.row_data?.[courseKey||""]||row.row_data?.[remarksKey||""])counts.updated++;
   if(zone==="green")counts.interested++;
   if(["red","yellow","green","black","cnr"].includes(zone))(counts as any)[zone]++;
   const member=staffMap.get(row.assigned_to);
