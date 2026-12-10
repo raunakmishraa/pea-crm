@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+
+function zoneOf(row:any){const key=Object.keys(row.row_data||{}).find(k=>/^(zone|status)$/i.test(k.trim()));return String(row.status||row.row_data?.[key||""]||"").toLowerCase().trim();}
+export async function GET(){
+ const supabase=await createClient();
+ const {data:{user}}=await supabase.auth.getUser();
+ if(!user)return NextResponse.json({error:"Authentication required."},{status:401});
+ const {data:profile}=await supabase.from("profiles").select("role,active").eq("id",user.id).single();
+ if(!profile?.active)return NextResponse.json({error:"Active account required."},{status:403});
+ const [{data:staff,error:staffError}]=await Promise.all([
+  supabase.from("profiles").select("id,username,full_name").eq("role","staff").eq("active",true).order("username")
+ ]);
+ if(staffError)return NextResponse.json({error:staffError.message},{status:500});
+ const records:any[]=[];
+ for(let offset=0;;offset+=1000){
+  const {data,error}=await supabase.from("dataset_records").select("id,assigned_to,status,student_level,intended_course,remarks,row_data").order("updated_at",{ascending:false}).range(offset,offset+999);
+  if(error)return NextResponse.json({error:error.message},{status:500});
+  records.push(...(data||[]));
+  if(!data||data.length<1000)break;
+ }
+ const counts={assigned:0,unassigned:0,updated:0,interested:0,red:0,yellow:0,green:0,black:0,cnr:0};
+ const staffBreakdown=(staff||[]).map(member=>({id:member.id,username:member.username,full_name:member.full_name,total:0,red:0,yellow:0,green:0,black:0,untouched:0}));
+ const staffMap=new Map(staffBreakdown.map(row=>[row.id,row]));
+ for(const row of records){
+  const zone=zoneOf(row);
+  if(row.assigned_to)counts.assigned++;else counts.unassigned++;
+  if(zone||row.remarks||row.student_level||row.intended_course)counts.updated++;
+  if(zone==="green")counts.interested++;
+  if(["red","yellow","green","black","cnr"].includes(zone))(counts as any)[zone]++;
+  const member=staffMap.get(row.assigned_to);
+  if(member){member.total++;if(["red","yellow","green","black"].includes(zone))(member as any)[zone]++;else if(!zone)member.untouched++;}
+ }
+ return NextResponse.json({counts,staffBreakdown});
+}
