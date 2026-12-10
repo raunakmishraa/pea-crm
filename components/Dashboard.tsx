@@ -434,8 +434,8 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
           const gradeCol=(dataset.columns||[]).find((c:string)=>/^(grade|class|student level)$/i.test(c.trim()));
           const courseCol=(dataset.columns||[]).find((c:string)=>/^(course|intended course)$/i.test(c.trim()));
           const remarksCol=(dataset.columns||[]).find((c:string)=>/^remarks?$/i.test(c.trim()));
-          const grade=String(record.student_level||record.row_data?.[gradeCol||""]||"").toLowerCase().replace(/^class\\s+/,"").trim();
-          const course=String(record.intended_course||record.row_data?.[courseCol||""]||"").toLowerCase().trim();
+          const grade=reportLevel(record);
+          const course=reportCourse(record);
           const zone=reportZone(record)||"unmarked";
           const remarks=String(record.remarks||record.row_data?.[remarksCol||""]||"").toLowerCase();
           const normalizeGrade=(v:string)=>v==="droppers"?"dropper":v==="other"?"others":["11","12","dropper"].includes(v)?v:"others";
