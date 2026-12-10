@@ -101,6 +101,30 @@ begin
   ) then
     alter publication supabase_realtime add table public.call_logs;
   end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'dataset_call_logs'
+  ) then
+    alter publication supabase_realtime add table public.dataset_call_logs;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'students'
+  ) then
+    alter publication supabase_realtime add table public.students;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'profiles'
+  ) then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
 end $;
 
 notify pgrst, 'reload schema';
