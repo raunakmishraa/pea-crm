@@ -44,3 +44,5 @@ html,body{max-width:100%;overflow-x:hidden}.shell{width:100%;min-width:0}.layout
 .top{margin-bottom:18px}
 .call-report-panel{box-shadow:none}
 @media(max-width:850px){.side{position:relative;top:auto}}
+
+.workbook-nav-row{display:flex;align-items:center;gap:4px;margin:2px 0}.workbook-nav-row .workbook-link{flex:1;min-width:0;text-align:left}.workbook-nav-row.selected .workbook-link{background:rgba(37,99,235,.09);color:#1d4ed8;font-weight:600}.workbook-nav-remove{flex:0 0 28px;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:#667085;font-size:19px;line-height:1;cursor:pointer}.workbook-nav-remove:hover{background:#fee2e2;color:#b42318}.workbook-nav-remove:focus-visible{outline:2px solid #84adff;outline-offset:2px}
