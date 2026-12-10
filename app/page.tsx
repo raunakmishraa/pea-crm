@@ -17,13 +17,8 @@ export default async function Home(){
  const {data:profile,error:profileError}=await supabase.from("profiles").select("username,role,full_name").eq("id",user.id).single();
  if(profileError)console.warn("CRM profile lookup failed:",{code:profileError.code,message:profileError.message,details:profileError.details,hint:profileError.hint});
  if(!profile)return <main className="shell"><div className="notice">Your account is not configured yet. Ask an administrator to activate your staff profile.</div></main>;
- const today=new Date();const start=new Date(today.getFullYear(),today.getMonth(),today.getDate()).toISOString();
- // Keep the first server render lean: run independent, small queries concurrently.
- const [assignedResult,totalCallsResult,todayCallsResult,interestedResult,studentsResult,logsResult,staffResult,datasetsResult]=await Promise.all([
-  supabase.from("students").select("*",{count:"exact",head:true}).eq("assigned_to",user.id),
-  supabase.from("call_logs").select("*",{count:"exact",head:true}).eq("staff_id",user.id),
-  supabase.from("call_logs").select("*",{count:"exact",head:true}).eq("staff_id",user.id).gte("created_at",start),
-  supabase.from("students").select("*",{count:"exact",head:true}).eq("assigned_to",user.id).eq("status","green"),
+ // Fetch only the small, immediately visible datasets during server rendering.
+ const [studentsResult,logsResult,staffResult,datasetsResult]=await Promise.all([
   supabase.from("students").select("id,full_name,phone,email,roll_number,college_name,assigned_to,status,student_level,intended_course,remarks,updated_at").eq("assigned_to",user.id).order("updated_at",{ascending:false}).limit(250),
   supabase.from("call_logs").select("id,created_at,status,remarks,student:students(full_name)").eq("staff_id",user.id).order("created_at",{ascending:false}).limit(8),
   supabase.from("profiles").select("id,username,full_name").eq("role","staff").eq("active",true).order("username"),
@@ -35,7 +30,6 @@ export default async function Home(){
  const datasetError=describeQueryError(datasetsResult.error,"datasets");
  const datasetSetupError=datasetError?{errors:[datasetError],migrationRequired:datasetError.missingTable,permissionIssue:datasetError.permissionDenied}:null;
  return <Dashboard profile={profile} userId={user.id} isAdmin={profile.role==="admin"} reportData={{calls:[],assignments:[]}} reportDataLoaded={false}
-  stats={{assigned:assignedResult.count||0,totalCalls:totalCallsResult.count||0,todayCalls:todayCallsResult.count||0,interested:interestedResult.count||0}}
   students={studentsResult.data||[]} recentLogs={logsResult.data||[]} datasets={(datasetsResult.data||[]).map((dataset:any)=>({...dataset,records:[]}))}
   staff={staffResult.data||[]} datasetSetupError={datasetSetupError}/>;
 }
