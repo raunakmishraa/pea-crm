@@ -8,6 +8,16 @@ const reportStatusKeys=["red","yellow","green","black","cnr"];
 function reportLevel(value:any){const raw=value&&typeof value==="object"?(value.student_level||Object.entries(value.row_data||{}).find(([key])=>/^(grade|class|student level)$/i.test(key.trim()))?.[1]):value;const v=String(raw||"").toLowerCase().replace(/^class\s+/,"").trim();return v==="dropper"||v==="droppers"?"droppers":v==="11"||v==="12"?v:"others";}
 function reportCourse(value:any){const raw=value&&typeof value==="object"?(value.intended_course||Object.entries(value.row_data||{}).find(([key])=>/^(course|intended course)$/i.test(key.trim()))?.[1]):value;const v=String(raw||"").toLowerCase().trim();return ["medical","engineering","csit"].includes(v)?v:"others";}
 function reportZone(value:any){if(value&&typeof value==="object"){const key=Object.keys(value.row_data||{}).find(k=>/^(zone|status)$/i.test(k.trim()));const rowZone=String(value.row_data?.[key||""]??"").trim();return (rowZone||String(value.status||"")).toLowerCase().trim();}return String(value||"").toLowerCase().trim();}
+function matchesDatasetFilters(record:any,dataset:any,filter:{grade:string;course:string;zone:string;remarks:string}){
+ const grade=reportLevel(record);const course=reportCourse(record);const zone=reportZone(record)||"unmarked";
+ const remarksCol=(dataset.columns||[]).find((name:string)=>/^remarks?$/i.test(name.trim()));
+ const remarks=String(record.remarks??record.row_data?.[remarksCol||""]??"").toLowerCase();
+ const normalizedGrade=grade==="droppers"?"dropper":grade==="other"?"others":grade;
+ return (!filter.grade||normalizedGrade===filter.grade)
+  &&(!filter.course||course===filter.course)
+  &&(!filter.zone||zone===filter.zone)
+  &&(!filter.remarks||remarks.includes(filter.remarks.trim().toLowerCase()));
+}
 function dateKey(date:Date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");}
 function mondayStart(date:Date){const d=new Date(date.getFullYear(),date.getMonth(),date.getDate());d.setDate(d.getDate()-((d.getDay()+6)%7));return d;}
 function groupCallsBy(rows:any[],keyFn:(date:Date)=>string){const map=new Map<string,number>();for(const row of rows){const d=new Date(row.created_at);if(!Number.isNaN(d.getTime())){const key=keyFn(d);map.set(key,(map.get(key)||0)+1);}}return Array.from(map,([label,calls])=>({label,calls})).sort((a,b)=>a.label.localeCompare(b.label));}
@@ -19,7 +29,7 @@ export default function Dashboard({profile,userId,isAdmin,students:initial,recen
  async function refreshDashboardSummary(){if(!isAdmin)return;try{const response=await fetch("/api/dashboard/summary",{cache:"no-store"});if(response.ok)setDashboardSummary(await response.json());}catch(error){console.error("Could not refresh dashboard metrics:",error);}}
  useEffect(()=>{
   let summaryTimer:ReturnType<typeof setTimeout>|undefined;
-  const refreshSummary=()=>{if(summaryTimer)clearTimeout(summaryTimer);summaryTimer=setTimeout(()=>{fetch("/api/dashboard/summary",{cache:"no-store"}).then(response=>response.ok?response.json():null).then(data=>{if(data)setDashboardSummary(data);}).catch(()=>{});},450);};
+  const refreshSummary=()=>{if(!isAdmin)return;if(summaryTimer)clearTimeout(summaryTimer);summaryTimer=setTimeout(()=>{fetch("/api/dashboard/summary",{cache:"no-store"}).then(response=>response.ok?response.json():null).then(data=>{if(data)setDashboardSummary(data);}).catch(()=>{});},450);};
   const channel=supabase.channel("workbook-live-updates")
    .on("postgres_changes",{event:"*",schema:"public",table:"datasets"},payload=>{
     const changed=(payload.new||payload.old) as any;
@@ -215,7 +225,7 @@ export default function Dashboard({profile,userId,isAdmin,students:initial,recen
  async function deleteDataset(dataset:any){if(!isAdmin||deletingDatasets.includes(dataset.id))return;if(!window.confirm(`Permanently delete workbook "${dataset.name}" and all ${dataset.records?.length||0} records inside it? This cannot be undone.`))return;setDeletingDatasets(prev=>[...prev,dataset.id]);setMsg("");const {error:recordsError}=await supabase.from("dataset_records").delete().eq("dataset_id",dataset.id);if(recordsError){setMsg("Could not delete workbook records: "+recordsError.message);setDeletingDatasets(prev=>prev.filter(id=>id!==dataset.id));return;}const {error:datasetError}=await supabase.from("datasets").delete().eq("id",dataset.id);if(datasetError){setMsg("Workbook rows were deleted, but the workbook itself could not be deleted: "+datasetError.message);setDeletingDatasets(prev=>prev.filter(id=>id!==dataset.id));return;}setLiveDatasets(prev=>prev.filter(ds=>ds.id!==dataset.id));setSelectedWorkbookId(prev=>prev===dataset.id?null:prev);setSelectedRecordIds(prev=>prev.filter(id=>!(dataset.records||[]).some((r:any)=>r.id===id)));setMsg(`Workbook "${dataset.name}" and its records were deleted.`);setDeletingDatasets(prev=>prev.filter(id=>id!==dataset.id));}
  function toggleRecordSelection(recordId:string,checked:boolean){setSelectedRecordIds(prev=>checked?(prev.includes(recordId)?prev:[...prev,recordId]):prev.filter(id=>id!==recordId));}
  function toggleWorkbookSelection(dataset:any,checked:boolean){const ids=(dataset.records||[]).map((r:any)=>r.id);setSelectedRecordIds(prev=>checked?Array.from(new Set([...prev,...ids])):prev.filter(id=>!ids.includes(id)));}
- async function bulkAssignSelected(){if(!isAdmin||!selectedRecordIds.length||bulkAssigning)return;setBulkAssigning(true);setMsg("");const ids=[...selectedRecordIds];let failed=0;for(let i=0;i<ids.length;i+=200){const batch=ids.slice(i,i+200);const {error}=await supabase.from("dataset_records").update({assigned_to:bulkAssignee||null}).in("id",batch);if(error){failed+=batch.length;continue;}setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((record:any)=>batch.includes(record.id)?{...record,assigned_to:bulkAssignee||null}:record)})));setReportAssignments(prev=>prev.map(row=>batch.includes(row.id)?{...row,assigned_to:bulkAssignee||null}:row));}if(!failed)setSelectedRecordIds([]);setMsg(failed?`Bulk assignment partially failed: ${failed} record(s) could not be updated.`:`Assigned ${ids.length} selected record(s) ${bulkAssignee?"to the selected staff member":"as unassigned"}.`);setBulkAssigning(false);}
+ async function bulkAssignSelected(){if(!isAdmin||!selectedRecordIds.length||bulkAssigning)return;setBulkAssigning(true);setMsg("");const ids=[...selectedRecordIds];let failed=0;for(let i=0;i<ids.length;i+=200){const batch=ids.slice(i,i+200);const {error}=await supabase.from("dataset_records").update({assigned_to:bulkAssignee||null}).in("id",batch);if(error){failed+=batch.length;continue;}setLiveDatasets(prev=>prev.map(ds=>({...ds,records:(ds.records||[]).map((record:any)=>batch.includes(record.id)?{...record,assigned_to:bulkAssignee||null}:record)})));setReportAssignments(prev=>prev.map(row=>batch.includes(row.id)?{...row,assigned_to:bulkAssignee||null}:row));}if(!failed)setSelectedRecordIds([]);void refreshDashboardSummary();setMsg(failed?`Bulk assignment partially failed: ${failed} record(s) could not be updated.`:`Assigned ${ids.length} selected record(s) ${bulkAssignee?"to the selected staff member":"as unassigned"}.`);setBulkAssigning(false);}
  async function addDatasetRow(datasetId:string){
   const {data,error}=await supabase.from("dataset_records").insert({dataset_id:datasetId,row_data:{},assigned_to:null}).select("*").single();
   if(error||!data){setMsg("Could not add row: "+(error?.message||"Unknown error"));return;}
@@ -403,7 +413,7 @@ export default function Dashboard({profile,userId,isAdmin,students:initial,recen
     <div className="workbook-head">
      <div>
       <div style={{fontWeight:700}}>{dataset.name}</div>
-      <div className="muted" style={{fontSize:12,marginTop:4}}>{dataset.records?.length||0} visible records · {dataset.columns?.length||0} columns</div>
+      <div className="muted" style={{fontSize:12,marginTop:4}}>{(dataset.records||[]).length} loaded records · {(dataset.records||[]).filter((record:any)=>matchesDatasetFilters(record,dataset,datasetFilter)).length} match filters · {dataset.columns?.length||0} columns</div>
      </div>
      <div className="actions">
       <button className="btn secondary" onClick={()=>setMinimizedBooks(prev=>prev.includes(dataset.id)?prev.filter(x=>x!==dataset.id):[...prev,dataset.id])}>{minimizedBooks.includes(dataset.id)?"Expand":"Minimize"}</button>
@@ -433,17 +443,7 @@ export default function Dashboard({profile,userId,isAdmin,students:initial,recen
          {isAdmin&&<><th>Assign staff</th><th>Row action</th></>}
         </tr></thead>
         <tbody>
-         {(dataset.records||[]).filter((record:any)=>{
-          const gradeCol=(dataset.columns||[]).find((c:string)=>/^(grade|class|student level)$/i.test(c.trim()));
-          const courseCol=(dataset.columns||[]).find((c:string)=>/^(course|intended course)$/i.test(c.trim()));
-          const remarksCol=(dataset.columns||[]).find((c:string)=>/^remarks?$/i.test(c.trim()));
-          const grade=reportLevel(record);
-          const course=reportCourse(record);
-          const zone=reportZone(record)||"unmarked";
-          const remarks=String(record.remarks||record.row_data?.[remarksCol||""]||"").toLowerCase();
-          const normalizeGrade=(v:string)=>v==="droppers"?"dropper":v==="other"?"others":["11","12","dropper"].includes(v)?v:"others";
-          return (!datasetFilter.grade||normalizeGrade(grade)===datasetFilter.grade)&&(!datasetFilter.course||course===datasetFilter.course||(!["medical","engineering","csit"].includes(course)&&datasetFilter.course==="others"))&&(!datasetFilter.zone||zone===datasetFilter.zone)&&(!datasetFilter.remarks||remarks.includes(datasetFilter.remarks.toLowerCase()));
-         }).map((record:any)=>{
+         {(dataset.records||[]).filter((record:any)=>matchesDatasetFilters(record,dataset,datasetFilter)).map((record:any)=>{
           const columns=(dataset.columns||[]) as string[];
           const gradeCol=columns.find((c:string)=>/^(grade|class|student level)$/i.test(c.trim()));
           const courseCol=columns.find((c:string)=>/^(course|intended course)$/i.test(c.trim()));
@@ -473,6 +473,7 @@ export default function Dashboard({profile,userId,isAdmin,students:initial,recen
         </tbody>
        </table>
        {!dataset.records?.length&&<p className="muted" style={{padding:14}}>{isAdmin?"No records in this workbook.":"No records are assigned to your account in this workbook."}</p>}
+       {!!dataset.records?.length&&(dataset.records||[]).filter((record:any)=>matchesDatasetFilters(record,dataset,datasetFilter)).length===0&&<p className="muted" style={{padding:14}}>No records match the selected grade, course, zone and remarks filters.</p>}
       </div>
      </>
     )}
