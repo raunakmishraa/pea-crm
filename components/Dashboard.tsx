@@ -11,7 +11,7 @@ function reportZone(value:any){if(value&&typeof value==="object"){const key=Obje
 function matchesDatasetFilters(record:any,dataset:any,filter:{grade:string;course:string;zone:string;remarks:string}){
  const grade=reportLevel(record);const course=reportCourse(record);const zone=reportZone(record)||"unmarked";
  const remarksCol=(dataset.columns||[]).find((name:string)=>/^remarks?$/i.test(name.trim()));
- const remarks=String(record.remarks??record.row_data?.[remarksCol||""]??"").toLowerCase();
+ const remarks=String(record.remarks||record.row_data?.[remarksCol||""]||"").toLowerCase();
  const normalizedGrade=grade==="droppers"?"dropper":grade==="other"?"others":grade;
  return (!filter.grade||normalizedGrade===filter.grade)
   &&(!filter.course||course===filter.course)
@@ -109,8 +109,9 @@ export default function Dashboard({profile,userId,isAdmin,students:initial,recen
  }),[staffMembers,reportCalls,reportAssignments]);
  const personalCalls=reportCalls.filter(row=>row.staff_id===userId);
  const personalAssigned=reportAssignments.filter(row=>row.assigned_to===userId);
- const dailyLabels=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(6-i));return d;});
- const weeklyLabels=Array.from({length:4},(_,i)=>{const d=mondayStart(new Date());d.setDate(d.getDate()-(3-i)*7);return d;});
+ const [dailyLabels,setDailyLabels]=useState<Date[]>([]);
+ const [weeklyLabels,setWeeklyLabels]=useState<Date[]>([]);
+ useEffect(()=>{const daily=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(6-i));return d;});const weekly=Array.from({length:4},(_,i)=>{const d=mondayStart(new Date());d.setDate(d.getDate()-(3-i)*7);return d;});setDailyLabels(daily);setWeeklyLabels(weekly);},[]);
  const barsFor=(rows:any[],dates:Date[],kind:"day"|"week")=>dates.map(d=>{const end=new Date(d);if(kind==="day")end.setDate(end.getDate()+1);else end.setDate(end.getDate()+7);return {label:kind==="day"?d.toLocaleDateString(undefined,{weekday:"short"}):d.toLocaleDateString(undefined,{month:"short",day:"numeric"}),calls:rows.filter(row=>{const t=new Date(row.created_at);return t>=d&&t<end;}).length};});
  const maxBar=(bars:any[])=>Math.max(1,...bars.map(x=>x.calls));
  function renderBars(title:string,bars:any[]){const max=maxBar(bars);return <div className="report-chart"><div className="report-chart-title">{title}</div><div className="report-bars">{bars.map((bar:any,i:number)=><div className="report-bar-column" key={bar.label+i}><div className="report-bar-value">{bar.calls}</div><div className="report-bar-track"><div className="report-bar-fill" style={{height:(bar.calls/max*100)+"%"}}/></div><div className="report-bar-label">{bar.label}</div></div>)}</div></div>;}
