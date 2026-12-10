@@ -12,7 +12,7 @@ function mondayStart(date:Date){const d=new Date(date.getFullYear(),date.getMont
 function groupCallsBy(rows:any[],keyFn:(date:Date)=>string){const map=new Map<string,number>();for(const row of rows){const d=new Date(row.created_at);if(!Number.isNaN(d.getTime())){const key=keyFn(d);map.set(key,(map.get(key)||0)+1);}}return Array.from(map,([label,calls])=>({label,calls})).sort((a,b)=>a.label.localeCompare(b.label));}
 export default function Dashboard({profile,userId,isAdmin,stats,students:initial,recentLogs,datasets=[],staff=[],reportData={calls:[],assignments:[]},reportDataLoaded=false,datasetSetupError=null}:{profile:any;userId:string;isAdmin:boolean;stats:any;students:Student[];recentLogs:any[];datasets?:any[];staff?:{id:string;username:string;full_name:string|null}[];reportData?:{calls:any[];assignments:any[]};reportDataLoaded?:boolean;datasetSetupError?:{errors:Array<{table:string;code:string;message:string;details:string;hint:string;missingTable:boolean;permissionDenied:boolean}>;migrationRequired:boolean;permissionIssue:boolean}|null}){
  const [datasetFilter,setDatasetFilter]=useState({grade:"",course:"",zone:"",remarks:""}); const [dashboardSummary,setDashboardSummary]=useState<any>(null); const [reportsLoaded,setReportsLoaded]=useState(reportDataLoaded); const [reportsLoading,setReportsLoading]=useState(false);
- const [students,setStudents]=useState(initial); const [staffMembers,setStaffMembers]=useState(staff); const [reportCalls,setReportCalls]=useState(reportData.calls||[]); const [reportAssignments,setReportAssignments]=useState(reportData.assignments||[]); const [reportDataReady,setReportDataReady]=useState(reportDataLoaded); const [reportsLoading,setReportsLoading]=useState(false); const [recordsLoaded,setRecordsLoaded]=useState(false); const [deletingStaff,setDeletingStaff]=useState<string[]>([]); const [recentActivity,setRecentActivity]=useState(recentLogs); const [search,setSearch]=useState(""); const [mobileNavOpen,setMobileNavOpen]=useState(false); const [workbookNavOpen,setWorkbookNavOpen]=useState(false); const [view,setView]=useState<"dashboard"|"reports"|"workbooks"|"team">("dashboard"); const [hydrated,setHydrated]=useState(false); const [minimizedBooks,setMinimizedBooks]=useState<string[]>(()=>datasets.map((dataset:any)=>dataset.id)); const [selectedWorkbookId,setSelectedWorkbookId]=useState<string|null>(null); const [liveDatasets,setLiveDatasets]=useState(datasets); const [assigningRecords,setAssigningRecords]=useState<string[]>([]); const [selectedRecordIds,setSelectedRecordIds]=useState<string[]>([]); const [bulkAssignee,setBulkAssignee]=useState(""); const [bulkAssigning,setBulkAssigning]=useState(false); const [deletingDatasets,setDeletingDatasets]=useState<string[]>([]); const [selected,setSelected]=useState<Student|null>(null); const [saving,setSaving]=useState(false); const [msg,setMsg]=useState(""); const [creatingUser,setCreatingUser]=useState(false); const [userMsg,setUserMsg]=useState("");
+ const [students,setStudents]=useState(initial); const [staffMembers,setStaffMembers]=useState(staff); const [reportCalls,setReportCalls]=useState(reportData.calls||[]); const [reportAssignments,setReportAssignments]=useState(reportData.assignments||[]); const [deletingStaff,setDeletingStaff]=useState<string[]>([]); const [recentActivity,setRecentActivity]=useState(recentLogs); const [search,setSearch]=useState(""); const [mobileNavOpen,setMobileNavOpen]=useState(false); const [workbookNavOpen,setWorkbookNavOpen]=useState(false); const [view,setView]=useState<"dashboard"|"reports"|"workbooks"|"team">("dashboard"); const [hydrated,setHydrated]=useState(false); const [minimizedBooks,setMinimizedBooks]=useState<string[]>(()=>datasets.map((dataset:any)=>dataset.id)); const [selectedWorkbookId,setSelectedWorkbookId]=useState<string|null>(null); const [liveDatasets,setLiveDatasets]=useState(datasets); const [assigningRecords,setAssigningRecords]=useState<string[]>([]); const [selectedRecordIds,setSelectedRecordIds]=useState<string[]>([]); const [bulkAssignee,setBulkAssignee]=useState(""); const [bulkAssigning,setBulkAssigning]=useState(false); const [deletingDatasets,setDeletingDatasets]=useState<string[]>([]); const [selected,setSelected]=useState<Student|null>(null); const [saving,setSaving]=useState(false); const [msg,setMsg]=useState(""); const [creatingUser,setCreatingUser]=useState(false); const [userMsg,setUserMsg]=useState("");
  const supabase=createClient();
  useEffect(()=>{
   const channel=supabase.channel("workbook-live-updates")
@@ -64,56 +64,8 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
    }).subscribe();
   return ()=>{void supabase.removeChannel(channel);};
  },[]);
- useEffect(()=>{if(!selectedWorkbookId)return;const current=liveDatasets.find((ds:any)=>ds.id===selectedWorkbookId);if(!current||current.records?.length)return;let active=true;supabase.from("dataset_records").select("id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks,created_at,updated_at").eq("dataset_id",selectedWorkbookId).order("updated_at",{ascending:false}).then(({data,error}:any)=>{if(!active)return;if(error)setMsg("Could not load workbook: "+error.message);else setLiveDatasets(prev=>prev.map(ds=>ds.id===selectedWorkbookId?{...ds,records:data||[]}:ds));});return()=>{active=false;};},[selectedWorkbookId]);
+ useEffect(()=>{if(!selectedWorkbookId)return;const current=liveDatasets.find((ds:any)=>ds.id===selectedWorkbookId);if(!current||current.records?.length)return;let active=true;const load=async()=>{const rows:any[]=[];for(let offset=0;;offset+=1000){const {data,error}=await supabase.from("dataset_records").select("id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks,created_at,updated_at").eq("dataset_id",selectedWorkbookId).order("updated_at",{ascending:false}).range(offset,offset+999);if(error){if(active)setMsg("Could not load workbook: "+error.message);return;}rows.push(...(data||[]));if(!data||data.length<1000)break;}if(active)setLiveDatasets(prev=>prev.map(ds=>ds.id===selectedWorkbookId?{...ds,records:rows}:ds));};void load();return()=>{active=false;};},[selectedWorkbookId]);
  useEffect(()=>{setHydrated(true);},[]);
- useEffect(()=>{
-  let active=true;
-  const loadRecords=async()=>{
-   const rows:any[]=[];
-   for(let offset=0;;offset+=1000){
-    const {data,error}=await supabase.from("dataset_records").select("id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks,created_at,updated_at").order("updated_at",{ascending:false}).range(offset,offset+999);
-    if(error){if(active)setMsg("Workbook metrics could not be loaded: "+error.message);break;}
-    rows.push(...(data||[]));if(!data||data.length<1000)break;
-   }
-   if(!active)return;
-   const grouped=new Map<string,any[]>();
-   rows.forEach(row=>{const list=grouped.get(row.dataset_id)||[];list.push(row);grouped.set(row.dataset_id,list);});
-   setLiveDatasets(prev=>prev.map(ds=>{const current=new Map((ds.records||[]).map((row:any)=>[row.id,row]));return {...ds,records:(grouped.get(ds.id)||[]).map(row=>({...row,...(current.get(row.id)||{})}))};}));
-   setReportAssignments(prev=>[...prev.filter(row=>row.source!=="workbook"),...rows.map(row=>({...row,source:"workbook"}))]);
-   setRecordsLoaded(true);
-  };
-  void loadRecords();
-  return()=>{active=false;};
- },[]);
- useEffect(()=>{
-  if(view!=="reports"||reportDataReady)return;
-  let active=true;
-  const loadReports=async()=>{
-   setReportsLoading(true);const calls:any[]=[];
-   for(const table of ["call_logs","dataset_call_logs"]){
-    for(let offset=0;;offset+=1000){
-     const fields=table==="call_logs"?"id,student_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,student:students(full_name,phone)":"id,record_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,record:dataset_records(row_data)";
-     const {data,error}=await supabase.from(table).select(fields).order("created_at",{ascending:false}).range(offset,offset+999);
-     if(error){if(active)setMsg("Call report data could not be loaded: "+error.message);break;}
-     calls.push(...(data||[]).map((row:any)=>({...row,source:table==="call_logs"?"student":"workbook"})));
-     if(!data||data.length<1000)break;
-    }
-   }
-   const assignments:any[]=[];
-   for(let offset=0;;offset+=1000){
-    const {data,error}=await supabase.from("students").select("id,full_name,phone,assigned_to,status,student_level,intended_course").order("created_at",{ascending:false}).range(offset,offset+999);
-    if(error){if(active)setMsg("Student assignment metrics could not be loaded: "+error.message);break;}
-    assignments.push(...(data||[]).map((row:any)=>({...row,source:"student"})));
-    if(!data||data.length<1000)break;
-   }
-   if(!active)return;
-   const workbookRows=liveDatasets.flatMap((ds:any)=>(ds.records||[]).map((row:any)=>({...row,source:"workbook"})));
-   setReportCalls(calls.sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()));
-   setReportAssignments([...assignments,...workbookRows]);setReportDataReady(true);setReportsLoading(false);
-  };
-  void loadReports();
-  return()=>{active=false;};
- },[view,reportDataReady]);
  useEffect(()=>{let active=true;fetch("/api/dashboard/summary",{cache:"no-store"}).then(async response=>{if(!response.ok)throw new Error((await response.json()).error||"Could not load dashboard metrics.");return response.json();}).then(data=>{if(active)setDashboardSummary(data);}).catch(error=>console.error("Dashboard metrics unavailable:",error));return()=>{active=false;};},[]);
  useEffect(()=>{if((view!=="reports"&&view!=="team")||reportsLoaded||reportsLoading)return;setReportsLoading(true);fetch("/api/reports",{cache:"no-store"}).then(async response=>{if(!response.ok)throw new Error((await response.json()).error||"Could not load reports.");return response.json();}).then(data=>{setReportCalls(data.calls||[]);setReportAssignments(data.assignments||[]);setReportsLoaded(true);}).catch(error=>setMsg("Reports could not be loaded: "+error.message)).finally(()=>setReportsLoading(false));},[view,reportsLoaded]);
  useEffect(()=>{const syncView=()=>{const path=window.location.pathname;const query=new URLSearchParams(window.location.search);const next=path==="/reports"||query.get("view")==="reports"?"reports":path==="/workbooks"||query.get("view")==="workbooks"?"workbooks":path==="/team"||query.get("view")==="team"?"team":"dashboard";setView(next);const datasetId=query.get("dataset");if(datasetId)setSelectedWorkbookId(datasetId);};syncView();window.addEventListener("popstate",syncView);return()=>window.removeEventListener("popstate",syncView);},[]);
@@ -129,7 +81,6 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const zones=rows.map((r:any)=>reportZone(r));
   return {...member,total:rows.length,red:zones.filter((z:string)=>z==="red").length,yellow:zones.filter((z:string)=>z==="yellow").length,green:zones.filter((z:string)=>z==="green").length,black:zones.filter((z:string)=>z==="black").length,untouched:zones.filter((z:string)=>!z).length};
  });
- useEffect(()=>{if(!recordsLoaded||!reportDataReady)return;setReportAssignments(prev=>[...prev.filter(row=>row.source!=="workbook"),...workbookRecords.map((row:any)=>({...row,source:"workbook"}))]);},[recordsLoaded,reportDataReady,workbookRecords]);
  const staffReports=useMemo(()=>staffMembers.map(member=>{
   const calls=reportCalls.filter(row=>row.staff_id===member.id);
   const assigned=reportAssignments.filter(row=>row.assigned_to===member.id);
