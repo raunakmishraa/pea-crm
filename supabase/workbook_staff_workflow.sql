@@ -75,7 +75,7 @@ grant select on public.datasets, public.dataset_records to authenticated;
 grant update on public.dataset_records to authenticated;
 
 -- Enable Postgres Changes for workbook metadata and records so open dashboards receive additions, deletions, and row changes.
-do $$
+do $realtime$
 begin
   if not exists (
     select 1 from pg_publication_tables
@@ -125,6 +125,6 @@ begin
   ) then
     alter publication supabase_realtime add table public.profiles;
   end if;
-end $;
+end $realtime$;
 
 notify pgrst, 'reload schema';
