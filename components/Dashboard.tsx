@@ -15,6 +15,8 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
  const [students,setStudents]=useState(initial); const [staffMembers,setStaffMembers]=useState(staff); const [reportCalls,setReportCalls]=useState(reportData.calls||[]); const [reportAssignments,setReportAssignments]=useState(reportData.assignments||[]); const [deletingStaff,setDeletingStaff]=useState<string[]>([]); const [recentActivity,setRecentActivity]=useState(recentLogs); const [search,setSearch]=useState(""); const [mobileNavOpen,setMobileNavOpen]=useState(false); const [workbookNavOpen,setWorkbookNavOpen]=useState(false); const [view,setView]=useState<"dashboard"|"reports"|"workbooks"|"team">("dashboard"); const [hydrated,setHydrated]=useState(false); const [minimizedBooks,setMinimizedBooks]=useState<string[]>(()=>datasets.map((dataset:any)=>dataset.id)); const [selectedWorkbookId,setSelectedWorkbookId]=useState<string|null>(null); const [liveDatasets,setLiveDatasets]=useState(datasets); const [assigningRecords,setAssigningRecords]=useState<string[]>([]); const [selectedRecordIds,setSelectedRecordIds]=useState<string[]>([]); const [bulkAssignee,setBulkAssignee]=useState(""); const [bulkAssigning,setBulkAssigning]=useState(false); const [deletingDatasets,setDeletingDatasets]=useState<string[]>([]); const [selected,setSelected]=useState<Student|null>(null); const [saving,setSaving]=useState(false); const [msg,setMsg]=useState(""); const [creatingUser,setCreatingUser]=useState(false); const [userMsg,setUserMsg]=useState("");
  const supabase=createClient();
  useEffect(()=>{
+  let summaryTimer:ReturnType<typeof setTimeout>|undefined;
+  const refreshSummary=()=>{if(summaryTimer)clearTimeout(summaryTimer);summaryTimer=setTimeout(()=>{fetch("/api/dashboard/summary",{cache:"no-store"}).then(response=>response.ok?response.json():null).then(data=>{if(data)setDashboardSummary(data);}).catch(()=>{});},450);};
   const channel=supabase.channel("workbook-live-updates")
    .on("postgres_changes",{event:"*",schema:"public",table:"datasets"},payload=>{
     const changed=(payload.new||payload.old) as any;
@@ -37,7 +39,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
      });
     });
     if(payload.eventType!=="DELETE")void supabase.from("datasets").select("id,name,columns").eq("id",record.dataset_id).maybeSingle().then(({data}:any)=>{if(data)setLiveDatasets(prev=>prev.map(ds=>ds.id===data.id?{...ds,...data}:ds));});
-    fetch("/api/dashboard/summary",{cache:"no-store"}).then(response=>response.ok?response.json():null).then(data=>{if(data)setDashboardSummary(data);}).catch(()=>{});
+    refreshSummary();
    })
    .on("postgres_changes",{event:"*",schema:"public",table:"students"},payload=>{
     const changed=(payload.new||payload.old) as any;
@@ -62,7 +64,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
     const {data,error}=await supabase.from("call_logs").select("id,created_at,status,remarks,student:students(full_name)").eq("staff_id",user.id).order("created_at",{ascending:false}).limit(8);
     if(!error&&data)setRecentActivity(data as any[]);
    }).subscribe();
-  return ()=>{void supabase.removeChannel(channel);};
+  return ()=>{if(summaryTimer)clearTimeout(summaryTimer);void supabase.removeChannel(channel);};
  },[]);
  useEffect(()=>{if(!selectedWorkbookId)return;const current=liveDatasets.find((ds:any)=>ds.id===selectedWorkbookId);if(!current||current.records?.length)return;let active=true;const load=async()=>{const rows:any[]=[];for(let offset=0;;offset+=1000){const {data,error}=await supabase.from("dataset_records").select("id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks,created_at,updated_at").eq("dataset_id",selectedWorkbookId).order("updated_at",{ascending:false}).range(offset,offset+999);if(error){if(active)setMsg("Could not load workbook: "+error.message);return;}rows.push(...(data||[]));if(!data||data.length<1000)break;}if(active)setLiveDatasets(prev=>prev.map(ds=>ds.id===selectedWorkbookId?{...ds,records:rows}:ds));};void load();return()=>{active=false;};},[selectedWorkbookId]);
  useEffect(()=>{setHydrated(true);},[]);
