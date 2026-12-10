@@ -86,7 +86,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   return()=>{active=false;};
  },[]);
  useEffect(()=>{
-  if(view!=="reports"||reportDataReady||!recordsLoaded)return;
+  if(view!=="reports"||reportDataReady)return;
   let active=true;
   const loadReports=async()=>{
    setReportsLoading(true);const calls:any[]=[];
@@ -113,7 +113,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   };
   void loadReports();
   return()=>{active=false;};
- },[view,reportDataReady,recordsLoaded]);
+ },[view,reportDataReady]);
  useEffect(()=>{let active=true;fetch("/api/dashboard/summary",{cache:"no-store"}).then(async response=>{if(!response.ok)throw new Error((await response.json()).error||"Could not load dashboard metrics.");return response.json();}).then(data=>{if(active)setDashboardSummary(data);}).catch(error=>console.error("Dashboard metrics unavailable:",error));return()=>{active=false;};},[]);
  useEffect(()=>{if((view!=="reports"&&view!=="team")||reportsLoaded||reportsLoading)return;setReportsLoading(true);fetch("/api/reports",{cache:"no-store"}).then(async response=>{if(!response.ok)throw new Error((await response.json()).error||"Could not load reports.");return response.json();}).then(data=>{setReportCalls(data.calls||[]);setReportAssignments(data.assignments||[]);setReportsLoaded(true);}).catch(error=>setMsg("Reports could not be loaded: "+error.message)).finally(()=>setReportsLoading(false));},[view,reportsLoaded]);
  useEffect(()=>{const syncView=()=>{const path=window.location.pathname;const query=new URLSearchParams(window.location.search);const next=path==="/reports"||query.get("view")==="reports"?"reports":path==="/workbooks"||query.get("view")==="workbooks"?"workbooks":path==="/team"||query.get("view")==="team"?"team":"dashboard";setView(next);const datasetId=query.get("dataset");if(datasetId)setSelectedWorkbookId(datasetId);};syncView();window.addEventListener("popstate",syncView);return()=>window.removeEventListener("popstate",syncView);},[]);
@@ -129,6 +129,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   const zones=rows.map((r:any)=>reportZone(r));
   return {...member,total:rows.length,red:zones.filter((z:string)=>z==="red").length,yellow:zones.filter((z:string)=>z==="yellow").length,green:zones.filter((z:string)=>z==="green").length,black:zones.filter((z:string)=>z==="black").length,untouched:zones.filter((z:string)=>!z).length};
  });
+ useEffect(()=>{if(!recordsLoaded||!reportDataReady)return;setReportAssignments(prev=>[...prev.filter(row=>row.source!=="workbook"),...workbookRecords.map((row:any)=>({...row,source:"workbook"}))]);},[recordsLoaded,reportDataReady,workbookRecords]);
  const staffReports=useMemo(()=>staffMembers.map(member=>{
   const calls=reportCalls.filter(row=>row.staff_id===member.id);
   const assigned=reportAssignments.filter(row=>row.assigned_to===member.id);
@@ -176,7 +177,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
    let pdf="%PDF-1.4\n";const offsets=[0];objects.forEach((object,index)=>{offsets.push(new TextEncoder().encode(pdf).length);pdf+=(index+1)+" 0 obj\n"+object+"\nendobj\n";});
    const xref=new TextEncoder().encode(pdf).length;pdf+="xref\n0 "+(objects.length+1)+"\n0000000000 65535 f \n";offsets.slice(1).forEach(offset=>{pdf+=String(offset).padStart(10,"0")+" 00000 n \n";});
    pdf+="trailer\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";
-   const blob=new Blob([pdf],{type:"application/pdf"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="staff-report-"+String(member.username||"staff").replace(/[^a-z0-9_-]/gi,"_")+".pdf";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+   const blob=new Blob([pdf],{type:"application/pdf"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="staff-report-"+String(member.username||"staff").replace(/[^a-z0-9_-]/gi,"_")+".pdf";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1500);
   }
  const filtered=useMemo(()=>students.filter(s=>[s.full_name,s.phone,s.email,s.roll_number,s.college_name].join(" ").toLowerCase().includes(search.toLowerCase())),[students,search]);
  async function saveCall(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(!selected)return;setSaving(true);setMsg("");const f=new FormData(e.currentTarget);const status=String(f.get("status"));const remarks=String(f.get("remarks")||"");const level=String(f.get("level")||"");const course=String(f.get("course")||"");const callAt=new Date().toISOString();
@@ -484,8 +485,8 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
           const course=String(record.intended_course||record.row_data?.[courseCol||""]||"").toLowerCase().trim();
           const zone=reportZone(record)||"unmarked";
           const remarks=String(record.remarks||record.row_data?.[remarksCol||""]||"").toLowerCase();
-          const normalizeGrade=(v:string)=>v==="droppers"?"dropper":v==="other"?"others":v;
-          return (!datasetFilter.grade||normalizeGrade(grade)===datasetFilter.grade)&&(!datasetFilter.course||course===datasetFilter.course||(!course&&datasetFilter.course==="others"))&&(!datasetFilter.zone||zone===datasetFilter.zone)&&(!datasetFilter.remarks||remarks.includes(datasetFilter.remarks.toLowerCase()));
+          const normalizeGrade=(v:string)=>v==="droppers"?"dropper":v==="other"?"others":["11","12","dropper"].includes(v)?v:"others";
+          return (!datasetFilter.grade||normalizeGrade(grade)===datasetFilter.grade)&&(!datasetFilter.course||course===datasetFilter.course||(!["medical","engineering","csit"].includes(course)&&datasetFilter.course==="others"))&&(!datasetFilter.zone||zone===datasetFilter.zone)&&(!datasetFilter.remarks||remarks.includes(datasetFilter.remarks.toLowerCase()));
          }).map((record:any)=>{
           const columns=(dataset.columns||[]) as string[];
           const gradeCol=columns.find((c:string)=>/^(grade|class|student level)$/i.test(c.trim()));
