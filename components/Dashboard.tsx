@@ -10,8 +10,8 @@ function reportZone(value:any){const raw=value&&typeof value==="object"?(value.s
 function dateKey(date:Date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");}
 function mondayStart(date:Date){const d=new Date(date.getFullYear(),date.getMonth(),date.getDate());d.setDate(d.getDate()-((d.getDay()+6)%7));return d;}
 function groupCallsBy(rows:any[],keyFn:(date:Date)=>string){const map=new Map<string,number>();for(const row of rows){const d=new Date(row.created_at);if(!Number.isNaN(d.getTime())){const key=keyFn(d);map.set(key,(map.get(key)||0)+1);}}return Array.from(map,([label,calls])=>({label,calls})).sort((a,b)=>a.label.localeCompare(b.label));}
-export default function Dashboard({profile,userId,isAdmin,stats,students:initial,recentLogs,datasets=[],staff=[],reportData={calls:[],assignments:[]},datasetSetupError=null}:{profile:any;userId:string;isAdmin:boolean;stats:any;students:Student[];recentLogs:any[];datasets?:any[];staff?:{id:string;username:string;full_name:string|null}[];reportData?:{calls:any[];assignments:any[]};datasetSetupError?:{errors:Array<{table:string;code:string;message:string;details:string;hint:string;missingTable:boolean;permissionDenied:boolean}>;migrationRequired:boolean;permissionIssue:boolean}|null}){
- const [datasetFilter,setDatasetFilter]=useState({grade:"",course:"",zone:"",remarks:""});
+export default function Dashboard({profile,userId,isAdmin,stats,students:initial,recentLogs,datasets=[],staff=[],reportData={calls:[],assignments:[]},reportDataLoaded=false,datasetSetupError=null}:{profile:any;userId:string;isAdmin:boolean;stats:any;students:Student[];recentLogs:any[];datasets?:any[];staff?:{id:string;username:string;full_name:string|null}[];reportData?:{calls:any[];assignments:any[]};reportDataLoaded?:boolean;datasetSetupError?:{errors:Array<{table:string;code:string;message:string;details:string;hint:string;missingTable:boolean;permissionDenied:boolean}>;migrationRequired:boolean;permissionIssue:boolean}|null}){
+ const [datasetFilter,setDatasetFilter]=useState({grade:"",course:"",zone:"",remarks:""}); const [dashboardSummary,setDashboardSummary]=useState<any>(null); const [reportsLoaded,setReportsLoaded]=useState(reportDataLoaded); const [reportsLoading,setReportsLoading]=useState(false);
  const [students,setStudents]=useState(initial); const [staffMembers,setStaffMembers]=useState(staff); const [reportCalls,setReportCalls]=useState(reportData.calls||[]); const [reportAssignments,setReportAssignments]=useState(reportData.assignments||[]); const [deletingStaff,setDeletingStaff]=useState<string[]>([]); const [recentActivity,setRecentActivity]=useState(recentLogs); const [search,setSearch]=useState(""); const [mobileNavOpen,setMobileNavOpen]=useState(false); const [workbookNavOpen,setWorkbookNavOpen]=useState(false); const [view,setView]=useState<"dashboard"|"reports"|"workbooks"|"team">("dashboard"); const [hydrated,setHydrated]=useState(false); const [minimizedBooks,setMinimizedBooks]=useState<string[]>(()=>datasets.map((dataset:any)=>dataset.id)); const [selectedWorkbookId,setSelectedWorkbookId]=useState<string|null>(null); const [liveDatasets,setLiveDatasets]=useState(datasets); const [assigningRecords,setAssigningRecords]=useState<string[]>([]); const [selectedRecordIds,setSelectedRecordIds]=useState<string[]>([]); const [bulkAssignee,setBulkAssignee]=useState(""); const [bulkAssigning,setBulkAssigning]=useState(false); const [deletingDatasets,setDeletingDatasets]=useState<string[]>([]); const [selected,setSelected]=useState<Student|null>(null); const [saving,setSaving]=useState(false); const [msg,setMsg]=useState(""); const [creatingUser,setCreatingUser]=useState(false); const [userMsg,setUserMsg]=useState("");
  const supabase=createClient();
  useEffect(()=>{
@@ -37,6 +37,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
      });
     });
     if(payload.eventType!=="DELETE")void supabase.from("datasets").select("id,name,columns").eq("id",record.dataset_id).maybeSingle().then(({data}:any)=>{if(data)setLiveDatasets(prev=>prev.map(ds=>ds.id===data.id?{...ds,...data}:ds));});
+    fetch("/api/dashboard/summary",{cache:"no-store"}).then(response=>response.ok?response.json():null).then(data=>{if(data)setDashboardSummary(data);}).catch(()=>{});
    })
    .on("postgres_changes",{event:"*",schema:"public",table:"students"},payload=>{
     const changed=(payload.new||payload.old) as any;
@@ -64,13 +65,17 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
   return ()=>{void supabase.removeChannel(channel);};
  },[]);
  useEffect(()=>{setHydrated(true);},[]);
+ useEffect(()=>{let active=true;fetch("/api/dashboard/summary",{cache:"no-store"}).then(async response=>{if(!response.ok)throw new Error((await response.json()).error||"Could not load dashboard metrics.");return response.json();}).then(data=>{if(active)setDashboardSummary(data);}).catch(error=>console.error("Dashboard metrics unavailable:",error));return()=>{active=false;};},[]);
+ useEffect(()=>{if((view!=="reports"&&view!=="team")||reportsLoaded||reportsLoading)return;let active=true;setReportsLoading(true);fetch("/api/reports",{cache:"no-store"}).then(async response=>{if(!response.ok)throw new Error((await response.json()).error||"Could not load reports.");return response.json();}).then(data=>{if(!active)return;setReportCalls(data.calls||[]);setReportAssignments(data.assignments||[]);setReportsLoaded(true);}).catch(error=>{if(active)setMsg("Reports could not be loaded: "+error.message);}).finally(()=>{if(active)setReportsLoading(false);});return()=>{active=false;};},[view,reportsLoaded,reportsLoading]);
  useEffect(()=>{const syncView=()=>{const path=window.location.pathname;const query=new URLSearchParams(window.location.search);const next=path==="/reports"||query.get("view")==="reports"?"reports":path==="/workbooks"||query.get("view")==="workbooks"?"workbooks":path==="/team"||query.get("view")==="team"?"team":"dashboard";setView(next);};syncView();window.addEventListener("popstate",syncView);return()=>window.removeEventListener("popstate",syncView);},[]);
  const workbookRecords=useMemo(()=>liveDatasets.flatMap((ds:any)=>ds.records||[]),[liveDatasets]);
- const assignedCount=workbookRecords.filter((r:any)=>r.assigned_to).length;
- const unassignedCount=workbookRecords.length-assignedCount;
- const updatedCount=workbookRecords.filter((r:any)=>r.status||r.remarks||r.student_level||r.intended_course).length;
- const interestedCount=workbookRecords.filter((r:any)=>reportZone(r)==="green").length;
+ const assignedCount=dashboardSummary?.counts?.assigned??workbookRecords.filter((r:any)=>r.assigned_to).length;
+ const unassignedCount=dashboardSummary?.counts?.unassigned??(workbookRecords.length-workbookRecords.filter((r:any)=>r.assigned_to).length);
+ const updatedCount=dashboardSummary?.counts?.updated??workbookRecords.filter((r:any)=>reportZone(r)||r.remarks||r.student_level||r.intended_course).length;
+ const interestedCount=dashboardSummary?.counts?.interested??workbookRecords.filter((r:any)=>reportZone(r)==="green").length;
  const staffBreakdown=staffMembers.map(member=>{
+  const summaryRow=dashboardSummary?.staffBreakdown?.find((row:any)=>row.id===member.id);
+  if(summaryRow)return summaryRow;
   const rows=workbookRecords.filter((r:any)=>r.assigned_to===member.id);
   const zones=rows.map((r:any)=>reportZone(r));
   return {...member,total:rows.length,red:zones.filter((z:string)=>z==="red").length,yellow:zones.filter((z:string)=>z==="yellow").length,green:zones.filter((z:string)=>z==="green").length,black:zones.filter((z:string)=>z==="black").length,untouched:zones.filter((z:string)=>!z).length};
@@ -350,7 +355,7 @@ export default function Dashboard({profile,userId,isAdmin,stats,students:initial
    <p className="muted" style={{fontSize:13}}>Team calls by grade: 11 {reportCalls.filter(row=>reportLevel(row)==="11").length} · 12 {reportCalls.filter(row=>reportLevel(row)==="12").length} · Droppers {reportCalls.filter(row=>reportLevel(row)==="droppers").length}</p>
    <p className="muted" style={{fontSize:13}}>Team calls by course: Medical {reportCalls.filter(row=>reportCourse(row)==="medical").length} · Engineering {reportCalls.filter(row=>reportCourse(row)==="engineering").length} · CSIT {reportCalls.filter(row=>reportCourse(row)==="csit").length} · Others {reportCalls.filter(row=>reportCourse(row)==="others").length}</p>
    <div className="report-graphs">{renderBars("Daily calls · last 7 days",barsFor(reportCalls,dailyLabels,"day"))}{renderBars("Weekly calls · last 4 weeks",barsFor(reportCalls,weeklyLabels,"week"))}</div>
-   {view==="reports"&&<><h4>Staff reports</h4><div className="staff-report-grid">{staffReports.map(member=><div className="staff-report-card" key={member.id}>
+   {view==="reports"&&<><h4>Staff reports</h4>{reportsLoading&&<p className="muted">Loading report data…</p>}<div className="staff-report-grid">{staffReports.map(member=><div className="staff-report-card" key={member.id}>
     <div className="report-heading"><b>{member.full_name||member.username}</b><button className="btn secondary" onClick={()=>downloadStaffReport(member)}>Download report</button></div>
     <div className="muted" style={{fontSize:12}}>@{member.username}</div>
     <div className="report-mini-kpis"><span>Assigned <b>{member.totalAssigned}</b></span><span>Today <b>{member.todayCalls}</b></span><span>Week <b>{member.weekCalls}</b></span><span>Month <b>{member.monthCalls}</b></span><span>Total <b>{member.totalCalls}</b></span></div>
