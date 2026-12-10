@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -46,3 +46,18 @@ html,body{max-width:100%;overflow-x:hidden}.shell{width:100%;min-width:0}.layout
 @media(max-width:850px){.side{position:relative;top:auto}}
 
 .workbook-nav-row{display:flex;align-items:center;gap:4px;margin:2px 0}.workbook-nav-row .workbook-link{flex:1;min-width:0;text-align:left}.workbook-nav-row.selected .workbook-link{background:rgba(37,99,235,.09);color:#1d4ed8;font-weight:600}.workbook-nav-remove{flex:0 0 28px;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:#667085;font-size:19px;line-height:1;cursor:pointer}.workbook-nav-remove:hover{background:#fee2e2;color:#b42318}.workbook-nav-remove:focus-visible{outline:2px solid #84adff;outline-offset:2px}
+
+/* UI refresh */
+body{background:#f5f7f6;color:#16231f;font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.shell{max-width:1440px;padding:24px 32px 48px}.top{padding-bottom:16px;border-bottom:1px solid #e2e7e4;margin-bottom:24px}
+.muted{color:#5c6964}.layout{grid-template-columns:232px minmax(0,1fr);gap:32px}
+.card,.side,.tablewrap{border-color:#e2e7e4;border-radius:12px;box-shadow:none}.card{padding:24px}
+.page-title{font-size:28px;font-weight:650;margin:0 0 20px}
+.btn{background:#0f5c4e;border-radius:8px}.btn.secondary{background:#edf2f0;color:#16231f}.btn.danger{background:#fff0ef;color:#a52a20}
+.field{border-color:#cfd8d4;border-radius:8px}.navitem{color:#5c6964}.navitem:hover{background:#f0f4f2;color:#0f5c4e}.navitem.active{background:#e7f1ee;color:#0f5c4e}
+.navitem:focus-visible,.btn:focus-visible,.field:focus-visible{outline:2px solid #0f5c4e}
+th{text-transform:none;letter-spacing:0;font-size:12px;color:#5c6964;background:#f8faf9}
+.assign-banner{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;background:#0f4f44;color:#fff;border-radius:12px;padding:20px 24px;margin-bottom:16px;font-size:16px}
+.assign-banner b{font-size:30px;margin-right:6px}.assign-banner .btn{background:#fff;color:#0f4f44;text-decoration:none}
+.import-bar{margin-bottom:8px}.import-bar p{margin-top:0}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr);gap:0}.shell{padding:16px 16px 56px}.page-title{font-size:23px}}
