@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-async function readAll(queryFactory:()=>any){
- const rows:any[]=[];
- for(let offset=0;;offset+=1000){
-  const {data,error}=await queryFactory().range(offset,offset+999);
-  if(error)throw new Error(error.message);
-  rows.push(...(data||[]));
-  if(!data||data.length<1000)break;
- }
- return rows;
+async function readAll(supabase:any,table:string,fields:string,orderBy:string){
+ const {count,error:countError}=await supabase.from(table).select("id",{count:"exact",head:true});
+ if(countError)throw new Error(countError.message);
+ const offsets=Array.from({length:Math.ceil((count||0)/1000)},(_,index)=>index*1000);
+ const pages=await Promise.all(offsets.map(offset=>supabase.from(table).select(fields).order(orderBy,{ascending:false}).range(offset,offset+999)));
+ const failed=pages.find(page=>page.error)?.error;
+ if(failed)throw new Error(failed.message);
+ return pages.flatMap(page=>page.data||[]);
 }
 export async function GET(){
  const supabase=await createClient();
@@ -19,10 +18,10 @@ export async function GET(){
  if(!profile?.active)return NextResponse.json({error:"Active account required."},{status:403});
  try{
   const [studentCalls,workbookCalls,students,records]=await Promise.all([
-   readAll(()=>supabase.from("call_logs").select("id,student_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,student:students(full_name,phone)").order("created_at",{ascending:false})),
-   readAll(()=>supabase.from("dataset_call_logs").select("id,record_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,record:dataset_records(row_data)").order("created_at",{ascending:false})),
-   readAll(()=>supabase.from("students").select("id,full_name,phone,assigned_to,status,student_level,intended_course").order("created_at",{ascending:false})),
-   readAll(()=>supabase.from("dataset_records").select("id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks").order("updated_at",{ascending:false}))
+   readAll(supabase,"call_logs","id,student_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,student:students(full_name,phone)","created_at"),
+   readAll(supabase,"dataset_call_logs","id,record_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,record:dataset_records(row_data)","created_at"),
+   readAll(supabase,"students","id,full_name,phone,assigned_to,status,student_level,intended_course","created_at"),
+   readAll(supabase,"dataset_records","id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks","updated_at")
   ]);
   const calls=[...studentCalls.map(row=>({...row,source:"student"})),...workbookCalls.map(row=>({...row,source:"workbook"}))].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
   const assignments=[...students.map(row=>({...row,source:"student"})),...records.map(row=>({...row,source:"workbook"}))];
