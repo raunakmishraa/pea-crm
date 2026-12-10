@@ -25,7 +25,9 @@ export async function GET(){
  for(const row of records){
   const zone=zoneOf(row);
   if(row.assigned_to)counts.assigned++;else counts.unassigned++;
-  if(zone||row.remarks||row.student_level||row.intended_course)counts.updated++;
+  const gradeKey=Object.keys(row.row_data||{}).find(k=>/^(grade|class|student level)$/i.test(k.trim()));
+  const courseKey=Object.keys(row.row_data||{}).find(k=>/^(course|intended course)$/i.test(k.trim()));
+  if(zone||row.remarks||row.student_level||row.intended_course||row.row_data?.[gradeKey||""]||row.row_data?.[courseKey||""])counts.updated++;
   if(zone==="green")counts.interested++;
   if(["red","yellow","green","black","cnr"].includes(zone))(counts as any)[zone]++;
   const member=staffMap.get(row.assigned_to);
