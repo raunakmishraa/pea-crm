@@ -19,9 +19,9 @@ export default async function Home(){
  if(!profile)return <main className="shell"><div className="notice">Your account is not configured yet. Ask an administrator to activate your staff profile.</div></main>;
  // Fetch only the small, immediately visible datasets during server rendering.
  const [studentsResult,logsResult,staffResult,datasetsResult]=await Promise.all([
-  supabase.from("students").select("id,full_name,phone,email,roll_number,college_name,assigned_to,status,student_level,intended_course,remarks,updated_at").eq("assigned_to",user.id).order("updated_at",{ascending:false}).limit(250),
-  supabase.from("call_logs").select("id,created_at,status,remarks,student:students(full_name)").eq("staff_id",user.id).order("created_at",{ascending:false}).limit(8),
-  supabase.from("profiles").select("id,username,full_name").eq("role","staff").eq("active",true).order("username"),
+  profile.role==="admin"?Promise.resolve({data:[],error:null}):supabase.from("students").select("id,full_name,phone,email,roll_number,college_name,assigned_to,status,student_level,intended_course,remarks,updated_at").eq("assigned_to",user.id).order("updated_at",{ascending:false}).limit(250),
+  profile.role==="admin"?Promise.resolve({data:[],error:null}):supabase.from("call_logs").select("id,created_at,status,remarks,student:students(full_name)").eq("staff_id",user.id).order("created_at",{ascending:false}).limit(8),
+  profile.role==="admin"?supabase.from("profiles").select("id,username,full_name").eq("role","staff").eq("active",true).order("username"):Promise.resolve({data:[],error:null}),
   supabase.from("datasets").select("id,name,columns").order("created_at",{ascending:false})
  ]);
  if(studentsResult.error)console.warn("CRM students query failed:",studentsResult.error.message);
