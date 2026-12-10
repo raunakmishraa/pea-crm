@@ -18,10 +18,10 @@ export async function GET(){
  if(!profile?.active)return NextResponse.json({error:"Active account required."},{status:403});
  try{
   const [studentCalls,workbookCalls,students,records]=await Promise.all([
-   readAll(supabase,"call_logs","id,student_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,student:students(full_name,phone)","created_at"),
-   readAll(supabase,"dataset_call_logs","id,record_id,staff_id,staff_username,staff_name,status,student_level,intended_course,remarks,created_at,record:dataset_records(row_data)","created_at"),
-   readAll(supabase,"students","id,full_name,phone,assigned_to,status,student_level,intended_course","created_at"),
-   readAll(supabase,"dataset_records","id,dataset_id,row_data,assigned_to,status,student_level,intended_course,remarks","updated_at")
+   readAll(supabase,"call_logs","id,student_id,staff_id,staff_username,staff_name,status,student_level,intended_course,created_at","created_at"),
+   readAll(supabase,"dataset_call_logs","id,record_id,staff_id,staff_username,staff_name,status,student_level,intended_course,created_at","created_at"),
+   readAll(supabase,"students","id,assigned_to,status,student_level,intended_course","created_at"),
+   readAll(supabase,"dataset_records","id,dataset_id,row_data,assigned_to,status,student_level,intended_course","updated_at")
   ]);
   const calls=[...studentCalls.map(row=>({...row,source:"student"})),...workbookCalls.map(row=>({...row,source:"workbook"}))].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
   const assignments=[...students.map(row=>({...row,source:"student"})),...records.map(row=>({...row,source:"workbook"}))];
