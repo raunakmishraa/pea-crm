@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-function zoneOf(row:any){const key=Object.keys(row.row_data||{}).find(k=>/^(zone|status)$/i.test(k.trim()));return String(row.row_data?.[key||""]||row.status||"").toLowerCase().trim();}
+function zoneOf(row:any){const key=Object.keys(row.row_data||{}).find(k=>/^(zone|status)$/i.test(k.trim()));const rowZone=String(row.row_data?.[key||""]??"").trim();return (rowZone||String(row.status||"")).toLowerCase().trim();}
 export async function GET(){
  const supabase=await createClient();
  const {data:{user}}=await supabase.auth.getUser();
