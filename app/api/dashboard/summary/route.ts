@@ -12,13 +12,13 @@ export async function GET(){
   supabase.from("profiles").select("id,username,full_name").eq("role","staff").eq("active",true).order("username")
  ]);
  if(staffError)return NextResponse.json({error:staffError.message},{status:500});
- const records:any[]=[];
- for(let offset=0;;offset+=1000){
-  const {data,error}=await supabase.from("dataset_records").select("id,assigned_to,status,student_level,intended_course,remarks,row_data").order("updated_at",{ascending:false}).range(offset,offset+999);
-  if(error)return NextResponse.json({error:error.message},{status:500});
-  records.push(...(data||[]));
-  if(!data||data.length<1000)break;
- }
+ const {count:recordCount,error:countError}=await supabase.from("dataset_records").select("id",{count:"exact",head:true});
+ if(countError)return NextResponse.json({error:countError.message},{status:500});
+ const offsets=Array.from({length:Math.ceil((recordCount||0)/1000)},(_,index)=>index*1000);
+ const pages=await Promise.all(offsets.map(offset=>supabase.from("dataset_records").select("id,assigned_to,status,student_level,intended_course,remarks,row_data").order("updated_at",{ascending:false}).range(offset,offset+999)));
+ const pageError=pages.find(page=>page.error)?.error;
+ if(pageError)return NextResponse.json({error:pageError.message},{status:500});
+ const records=pages.flatMap(page=>page.data||[]);
  const counts={assigned:0,unassigned:0,updated:0,interested:0,red:0,yellow:0,green:0,black:0,cnr:0};
  const staffBreakdown=(staff||[]).map(member=>({id:member.id,username:member.username,full_name:member.full_name,total:0,red:0,yellow:0,green:0,black:0,untouched:0}));
  const staffMap=new Map(staffBreakdown.map(row=>[row.id,row]));
