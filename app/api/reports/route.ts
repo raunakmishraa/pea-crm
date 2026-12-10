@@ -18,13 +18,13 @@ export async function GET(){
  if(!profile?.active)return NextResponse.json({error:"Active account required."},{status:403});
  try{
   const [studentCalls,workbookCalls,students,records]=await Promise.all([
-   readAll(supabase,"call_logs","id,student_id,staff_id,staff_username,staff_name,status,student_level,intended_course,created_at","created_at"),
-   readAll(supabase,"dataset_call_logs","id,record_id,staff_id,staff_username,staff_name,status,student_level,intended_course,created_at","created_at"),
-   readAll(supabase,"students","id,assigned_to,status,student_level,intended_course","created_at"),
-   readAll(supabase,"dataset_records","id,dataset_id,row_data,assigned_to,status,student_level,intended_course","updated_at")
+   readAll(supabase,"call_logs","staff_id,status,student_level,intended_course,created_at","created_at"),
+   readAll(supabase,"dataset_call_logs","staff_id,status,student_level,intended_course,created_at","created_at"),
+   readAll(supabase,"students","assigned_to,status,student_level,intended_course","created_at"),
+   readAll(supabase,"dataset_records","assigned_to,status,student_level,intended_course,row_data","updated_at")
   ]);
   const calls=[...studentCalls.map(row=>({...row,source:"student"})),...workbookCalls.map(row=>({...row,source:"workbook"}))].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
-  const assignments=[...students.map(row=>({...row,source:"student"})),...records.map(row=>({...row,source:"workbook"}))];
+  const assignments=[...students.map(row=>({...row,source:"student"})),...records.map(row=>{const safeRowData=Object.fromEntries(Object.entries(row.row_data||{}).filter(([key])=>/^(grade|class|student level|course|intended course|zone|status)$/i.test(key.trim())));return {...row,row_data:safeRowData,source:"workbook"};})];
   return NextResponse.json({calls,assignments});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Could not load reports."},{status:500});}
 }
